@@ -1,10 +1,10 @@
 # harmony
 
-![harmony: a dead card-mixing board, reborn as an Ableton Live controller](docs/social-preview.png)
+![harmony: a beloved card-mixing board, reborn as an Ableton Live controller](docs/social-preview.png)
 
 A ridiculous project where I turn DropMix into an Ableton Live controller.
 
-[DropMix](https://en.wikipedia.org/wiki/DropMix) was a 2017 Harmonix/Hasbro card-mixing game: a plastic board with five card slots, RFID readers, a big button and RGB lights, all driven over Bluetooth by a phone app. The app was pulled from the stores in December 2022, and the board has been a very nice paperweight ever since.
+[DropMix](https://en.wikipedia.org/wiki/DropMix) was a 2017 Harmonix/Hasbro card-mixing game: a plastic board with five card slots, RFID readers, a big button and RGB lights, all driven over Bluetooth by a phone app. It was a brilliantly designed piece of hardware. The app left the stores in December 2022, and the boards have been waiting on shelves ever since.
 
 Harmony talks to the board directly from a Mac and turns it into a clip launcher for Ableton Live. Drop a card in a slot and that track's clip comes in on the next bar. Lift the card and the track drops out on the bar. Press the big button to start or stop the transport.
 
