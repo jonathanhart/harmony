@@ -8,6 +8,7 @@ import { estimateBpm } from "./bpm";
 const RATE = 11025;
 const HOP = 64; // ≈5.8 ms envelope resolution
 const BINS = 96; // phase resolution when folding: one beat / 96
+export const AVG_BEFORE = 0.04, AVG_AFTER = 0.04; // seconds of context around each beat when averaging kicks
 
 export interface BeatGrid {
   bpm: number;
@@ -85,7 +86,11 @@ export async function beatGrid(file: string, approxBpm?: number): Promise<BeatGr
   // At every beat, look for the moment the raw signal first rises to 30% of that beat's peak
   // and take the median offset — the attack, where Live's own transient markers would sit.
   const attack = attackOffset(s, beatPhase, period, duration);
-  const beat0 = (((beatPhase + attack.offset) % period) + period) % period;
+  // Second stage: one averaged kick per track, its attack start at a low threshold. Per-beat
+  // threshold crossings are biased by kick shape (a clicky 909 crosses 30% sooner than a boomy
+  // 808); the average is clean enough to find where the hit actually begins.
+  const averaged = averagedAttack(s, attack.strongBeats.map((t) => t + attack.offset));
+  const beat0 = (((beatPhase + attack.offset + averaged) % period) + period) % period;
 
   // Bar phase: arrangement changes (elements entering/leaving) land on bar lines. Score each of
   // the 4 beat offsets by the log-energy change between the beat before and the beat after.
@@ -132,7 +137,7 @@ function attackOffset(s: Float32Array, beatPhase: number, period: number, durati
   }
 
   const before = Math.round(0.06 * RATE), after = Math.round(0.06 * RATE);
-  const beats: { offset: number; strength: number }[] = [];
+  const beats: { t: number; offset: number; strength: number }[] = [];
   for (let t = beatPhase + period; t + period < duration; t += period) {
     const c = Math.round(t * RATE), lo = Math.max(0, c - before), hi = Math.min(env.length, c + after);
     let pk = lo;
@@ -143,14 +148,57 @@ function attackOffset(s: Float32Array, beatPhase: number, period: number, durati
     const threshold = floor + 0.3 * (env[pk]! - floor);
     let on = pk;
     while (on > lo && env[on - 1]! > threshold) on--;
-    beats.push({ offset: (on - c) / RATE, strength: env[pk]! - floor });
+    beats.push({ t, offset: (on - c) / RATE, strength: env[pk]! - floor });
   }
   // Only beats with a real kick: at least half the typical kick strength (drops breakdowns).
   const strengths = beats.map((b) => b.strength).sort((x, z) => x - z);
   const typical = strengths[Math.floor(strengths.length * 0.75)] ?? 0;
-  const offsets = beats.filter((b) => b.strength >= 0.5 * typical).map((b) => b.offset);
+  const strong = beats.filter((b) => b.strength >= 0.5 * typical);
+  const offsets = strong.map((b) => b.offset);
   offsets.sort((x, z) => x - z);
   const median = offsets[Math.floor(offsets.length / 2)] ?? 0;
   const dev = offsets.map((o) => Math.abs(o - median)).sort((x, z) => x - z);
-  return { offset: median, spread: Math.round((dev[Math.floor(dev.length / 2)] ?? 0) * 100000) / 100 };
+  return {
+    offset: median,
+    spread: Math.round((dev[Math.floor(dev.length / 2)] ?? 0) * 100000) / 100,
+    strongBeats: strong.map((b) => b.t),
+  };
+}
+
+/** Beat-synchronous average of the broadband attack envelope around the given beat times. */
+export function averageKick(s: Float32Array, beats: number[]): Float32Array {
+  const a = Math.exp(-1 / (0.0005 * RATE));
+  const before = Math.round(AVG_BEFORE * RATE), after = Math.round(AVG_AFTER * RATE);
+  const avg = new Float32Array(before + after);
+  let n = 0;
+  for (const t of beats) {
+    const c = Math.round(t * RATE);
+    if (c - before - 200 < 0 || c + after > s.length) continue;
+    // Smooth the rectified signal, starting 200 samples early so the filter has settled.
+    let y = 0;
+    for (let i = c - before - 200; i < c - before; i++) y = (1 - a) * Math.abs(s[i]!) + a * y;
+    for (let k = 0; k < before + after; k++) { y = (1 - a) * Math.abs(s[c - before + k]!) + a * y; avg[k]! += y; }
+    n++;
+  }
+  for (let k = 0; k < avg.length; k++) avg[k]! /= Math.max(1, n);
+  return avg;
+}
+
+/** Seconds from the given beat times to the averaged kick's perceptual attack: the
+ *  slope-weighted centre of its rise (from 15% of the rise up to the peak). The ear places a beat
+ *  where the energy climbs fastest, not where it first moves, so slow-rising kicks sit later. */
+function averagedAttack(s: Float32Array, beats: number[]): number {
+  const avg = averageKick(s, beats);
+  const before = Math.round(AVG_BEFORE * RATE);
+  let pk = 0;
+  for (let k = 0; k < avg.length; k++) if (avg[k]! > avg[pk]!) pk = k;
+  let floor = Infinity;
+  for (let k = 0; k <= pk; k++) floor = Math.min(floor, avg[k]!);
+  const threshold = floor + 0.15 * (avg[pk]! - floor);
+  let on = pk;
+  while (on > 0 && avg[on - 1]! > threshold) on--;
+  let w = 0, wk = 0;
+  for (let k = on + 1; k <= pk; k++) { const slope = Math.max(0, avg[k]! - avg[k - 1]!); w += slope; wk += slope * k; }
+  const centre = w > 0 ? wk / w : on;
+  return (centre - before) / RATE;
 }

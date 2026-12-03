@@ -94,20 +94,28 @@ bun run src/tools/make-set.ts "<output project folder>" 130 \
 For each track it:
 
 1. **Decodes the file to WAV** inside the project. Live and the analyzer then read exactly the same samples, so MP3 and AAC encoder priming (25 ms and 48 ms) can't put them out of step.
-2. **Finds the exact tempo**, to about 0.002 BPM. It folds the whole track's kick envelope at candidate tempos, and the right tempo stacks every kick in the same phase. A BPM tag, if there is one, is the starting guess.
-3. **Finds the first beat** by measuring the kick attack at every beat, in the kick band only so a 303 can't fool it, and taking the median.
-4. **Writes warp markers** on that grid, with Complex Pro warping, into a five-track set at the tempo you gave.
+2. **Gets a rough grid** (`beatgrid.ts`). It folds the whole track's kick envelope at candidate tempos, and the right tempo stacks every kick in the same phase. A BPM tag, if there is one, is the starting guess.
+3. **Measures the kick itself** (`kickgrid.ts`). It averages the raw waveform at every strong kick into that track's kick template, so the 303, hats and chords cancel out. Then it times every kick against the template, with sub-sample interpolation, and fits a line through hundreds of kick times. The slope is the tempo, the intercept is the phase.
+4. **Phase-locks the set.** It picks the kick most like all the others as the reference and shifts every other track so its kick lines up cycle for cycle with the reference, by waveform cross-correlation. A kick too different to compare that way is lined up on its attack instead.
+5. **Writes warp markers** on that grid, with Complex Pro warping, into a five-track set at the tempo you gave.
 
 It prints a quality line per track:
 
 ```
-Slot 3: Hardfloor - Reverberate Opinion (Original Mix) (131.974 BPM, downbeat 1.1268s, drift 1.2ms, attack spread 5.53ms)
+Slot 3: Hardfloor - Reverberate Opinion (Original Mix) (131.9744 BPM, first beat 1.10337s, kick jitter 0.659ms, waveform lock -4.36ms)
 ```
 
-- **`drift`** compares the beat phase in the first half of the track with the second half. A few ms means the tempo is locked.
-- **`attack spread`** is how much individual kick attacks disagree. Under about 5 ms sounds tight.
+- **`kick jitter`** is how far individual kicks wander from a perfect grid. Records sequenced on hardware typically sit around 0.5–1 ms; music made in a DAW is near zero.
+- **`lock`** is how far the track was shifted to line up with the reference kick, and by which method.
 
-The analyzer is built for four-on-the-floor music with a constant tempo. It finds beats precisely, but which beat starts the bar is a heuristic. Use `src/tools/beatgrid.ts <file>` to analyze a single file.
+Two tools check the result before you play:
+
+```sh
+bun run src/tools/phasecheck.ts a.wav b.wav ...         # re-extracts each kick at its corrected grid and measures what's left, to 0.001 ms
+bun run src/tools/gallop.ts 130 a.wav b.wav --listen    # renders 16 bars of the tracks layered at the session tempo and opens it
+```
+
+In our test set, waveform-locked kicks measured within 0.13 ms of the reference. The analyzer is built for four-on-the-floor music with a constant tempo. It finds beats precisely, but which beat starts the bar is a heuristic. Use `src/tools/kickgrid.ts <file>` to analyze a single file.
 
 The generator starts from the default set inside `/Applications/Ableton Live 10 Standard.app`. If your Live edition or path differs, change `LIVE_DEFAULT` in `src/tools/make-set.ts`.
 

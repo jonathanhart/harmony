@@ -82,6 +82,8 @@ class Harmony(ControlSurface):
                 return
         self.log_message("Harmony: slot %d has no clip" % slot)
 
+    # TODO: the "_harmony_watched" marker doesn't stick on Live's clip objects, so a re-launched
+    # clip gets a second listener and its start is logged twice. Harmless; track watched clips in a dict.
     def _watch(self, slot, clip):
         # Log the song position when the clip actually starts, to verify launch quantization.
         if getattr(clip, "_harmony_watched", False):

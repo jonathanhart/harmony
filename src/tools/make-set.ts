@@ -6,7 +6,7 @@
 // audio next to the set under Samples/Imported so the set is self-contained.
 import { $ } from "bun";
 import { basename, extname, join } from "node:path";
-import { beatGrid, type BeatGrid } from "./beatgrid";
+import { alignKicks, kickGrid, type KickAlignment, type KickGrid } from "./kickgrid";
 
 const LIVE_DEFAULT = "/Applications/Ableton Live 10 Standard.app/Contents/App-Resources/Versions/DefaultLiveSet.als";
 
@@ -29,7 +29,7 @@ const audioTemplate = set.match(/\t*<AudioTrack Id="\d+">[\s\S]*?<\/AudioTrack>\
 const renumberTargets = (block: string) =>
   block.replace(/<([A-Za-z]*Target[A-Za-z0-9.]*) Id="\d+"/g, (_, tag) => `<${tag} Id="${nextId++}"`);
 
-interface Track { title: string; file: string; seconds: number; size: number; grid: BeatGrid }
+interface Track { title: string; file: string; seconds: number; size: number; grid: KickGrid; align?: KickAlignment }
 
 /** Decode the source to a WAV in the project once; Live and the analyzer then read the exact same
  *  samples, so encoder priming (MP3 ≈25 ms, AAC ≈48 ms) can never put them out of step. */
@@ -40,7 +40,7 @@ async function probe(source: string): Promise<Track> {
   const file = join(outDir!, "Samples", "Imported", `${basename(source, extname(source))}.wav`);
   await $`ffmpeg -nostdin -v error -y -i ${source} -map 0:a:0 -c:a pcm_s16le -ar 44100 ${file}`;
   const seconds = Number((await $`ffprobe -v quiet -show_entries format=duration -of csv=p=0 ${file}`.text()).trim());
-  const grid = await beatGrid(file, Number(tags.TBPM) || undefined);
+  const grid = await kickGrid(file, Number(tags.TBPM) || undefined);
   return { title, file, seconds, size: Bun.file(file).size, grid };
 }
 
@@ -87,6 +87,8 @@ await $`mkdir -p ${join(outDir, "Samples", "Imported")}`;
 // One at a time: each analysis decodes a whole track.
 const tracks: Track[] = [];
 for (const f of files) tracks.push(await probe(f));
+// Phase-lock every kick in the set onto one reference kick (sub-millisecond, waveform level).
+alignKicks(tracks.map((t) => t.grid)).forEach((a, i) => { tracks[i]!.align = a; });
 const COLOURS = [1, 13, 5, 25, 17]; // one colour per slot
 
 let trackXml = "";
@@ -101,7 +103,7 @@ for (const [i, t] of tracks.entries()) {
   block = block.replace(/(<ClipSlot Id="0">\s*<LomId Value="0" \/>\s*<ClipSlot>)\s*<Value \/>/,
     `$1<Value>${clipXml(t, sampleName, COLOURS[i % COLOURS.length]!)}</Value>`);
   trackXml += block;
-  console.log(`Slot ${i + 1}: ${t.title} (${t.grid.bpm} BPM, downbeat ${t.grid.firstBeat.toFixed(4)}s, drift ${t.grid.drift}ms, attack spread ${t.grid.attackSpread}ms)`);
+  console.log(`Slot ${i + 1}: ${t.title} (${t.grid.bpm.toFixed(4)} BPM, first beat ${t.grid.firstBeat.toFixed(5)}s, kick jitter ${t.grid.jitter}ms, ${t.align!.method} lock ${t.align!.shiftMs >= 0 ? "+" : ""}${t.align!.shiftMs.toFixed(2)}ms)`);
 }
 
 // Replace the default set's MIDI and audio tracks with ours. Return tracks live in the same
