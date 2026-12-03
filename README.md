@@ -1,2 +1,166 @@
 # harmony
-A ridiculous project where I turn Dropmix into an Ableton live controller
+
+A ridiculous project where I turn DropMix into an Ableton Live controller.
+
+[DropMix](https://en.wikipedia.org/wiki/DropMix) was a 2017 Harmonix/Hasbro card-mixing game: a plastic board with five card slots, RFID readers, a big button and RGB lights, all driven over Bluetooth by a phone app. The app was pulled from the stores in December 2022, and the board has been a very nice paperweight ever since.
+
+Harmony talks to the board directly from a Mac and turns it into a clip launcher for Ableton Live. Drop a card in a slot and that track's clip comes in on the next bar. Lift the card and the track drops out on the bar. Press the big button to start or stop the transport.
+
+```
+DropMix board ──BLE──▶ board daemon (Swift) ──JSON──▶ bridge (TypeScript/bun) ──MIDI "DropMix"──▶ Harmony control surface (Live)
+   cards, button          CoreBluetooth + CoreMIDI        protocol, debounce, lights          launches / stops clips on the bar
+```
+
+## What you need
+
+- **A DropMix board** and some cards, with fresh AA batteries.
+- **A Mac** with Bluetooth LE. Developed on macOS 26 on Apple silicon.
+- **Xcode** (for `swiftc`). The Command Line Tools alone don't include the macOS SDK the board daemon needs.
+- **[bun](https://bun.sh)**
+- **Ableton Live 10**. Tested on Live 10.1.43 Standard. The control surface uses Live 10's Python 2.7 Remote Script API.
+- **ffmpeg**, only if you want the set generator (`brew install ffmpeg`).
+
+Close any phone or tablet that has the DropMix app open. The board takes one connection at a time and stops advertising while connected.
+
+## Start guide
+
+### 1. Build
+
+```sh
+git clone https://github.com/jonathanhart/harmony.git
+cd harmony
+bun install
+bun run build:board        # compiles board/dropmix-board
+bun test                   # protocol + slot-tracking tests against frames captured from a real board
+```
+
+### 2. Connect the board
+
+```sh
+bun run bridge
+```
+
+Press the big button on the board to wake it. On the first run:
+
+- **macOS asks for Bluetooth access** for your terminal app. Click **Allow**. If you missed the prompt, go to System Settings → Privacy & Security → Bluetooth and turn your terminal on.
+- **macOS shows a pairing dialog** for the board. Accept it. After that the board shows up under paired devices as `DropMix M…`.
+
+You should see:
+
+```
+board name: DropMix M081DFF
+board connected
+slot 2: placed 7C0A → note 4 on ch 4 [new card]
+```
+
+Put cards down and lift them. Every change is logged. Each new card is given a permanent number in `cards.json`.
+
+### 3. Install the Live control surface
+
+```sh
+live/install-remote-script.sh
+```
+
+This copies `live/remote-script/Harmony` into `~/Music/Ableton/User Library/Remote Scripts/`. Then:
+
+1. **Restart Live.** Live only scans for control surfaces at startup.
+2. Open **Live → Settings… → Link MIDI**.
+3. In the Control Surface table, set row 1 to **Control Surface: Harmony** and **Input: DropMix**. Leave Output as None.
+4. Close the window. Live's status bar says "Harmony: DropMix connected".
+
+You don't need any MIDI mapping. The control surface handles launching directly.
+
+### 4. Play
+
+Make a Session View set with your tracks left to right, one clip per track. Track 1 is the board's leftmost slot. Then:
+
+- **Drop a card** in a slot to launch that track's clip. It waits for the next bar, using Live's global launch quantization. If the transport is stopped, it starts.
+- **Lift the card** to stop that track on the bar.
+- **Press the big button** to start or stop the transport.
+
+Any card works in any slot. The board is the source of truth: a clip playing in a slot with no card on it gets stopped within about 2 seconds, however it was started.
+
+### 5. Optional: generate a beat-matched set
+
+Most of the work in DJing with clips is warping. `make-set` builds a ready-to-play Live set from five tracks:
+
+```sh
+bun run src/tools/make-set.ts "<output project folder>" 130 \
+  slot1.mp3 slot2.m4a slot3.wav slot4.mp3 slot5.flac
+```
+
+For each track it:
+
+1. **Decodes the file to WAV** inside the project. Live and the analyzer then read exactly the same samples, so MP3 and AAC encoder priming (25 ms and 48 ms) can't put them out of step.
+2. **Finds the exact tempo**, to about 0.002 BPM. It folds the whole track's kick envelope at candidate tempos, and the right tempo stacks every kick in the same phase. A BPM tag, if there is one, is the starting guess.
+3. **Finds the first beat** by measuring the kick attack at every beat, in the kick band only so a 303 can't fool it, and taking the median.
+4. **Writes warp markers** on that grid, with Complex Pro warping, into a five-track set at the tempo you gave.
+
+It prints a quality line per track:
+
+```
+Slot 3: Hardfloor - Reverberate Opinion (Original Mix) (131.974 BPM, downbeat 1.1268s, drift 1.2ms, attack spread 5.53ms)
+```
+
+- **`drift`** compares the beat phase in the first half of the track with the second half. A few ms means the tempo is locked.
+- **`attack spread`** is how much individual kick attacks disagree. Under about 5 ms sounds tight.
+
+The analyzer is built for four-on-the-floor music with a constant tempo. It finds beats precisely, but which beat starts the bar is a heuristic. Use `src/tools/beatgrid.ts <file>` to analyze a single file.
+
+The generator starts from the default set inside `/Applications/Ableton Live 10 Standard.app`. If your Live edition or path differs, change `LIVE_DEFAULT` in `src/tools/make-set.ts`.
+
+## MIDI reference
+
+Everything goes out on the virtual port **DropMix**. Slots are numbered 0–4 from the left.
+
+| Message | Meaning |
+|---|---|
+| ch 1, note 36+slot, Note On / Note Off | A card was placed in / lifted from that slot (sent last, after the card's own note) |
+| ch 2+slot, note = card number | Which card was placed (numbers come from `cards.json`), sent as a short trigger |
+| ch 1, note 60 | Big button |
+| ch 1, note 61 | Motion sensor |
+
+You can skip the control surface and MIDI-map these by hand. If you do, turn on **Remote** for Input: DropMix in Live's Link MIDI settings. It's the small third box on that row.
+
+## The DropMix protocol, briefly
+
+The board is a Bluetooth LE peripheral named `DropMix M…`. It's built on a CSR chip (firmware `C3410_CSR_GTR_PR02` on ours), and it needs a bonded link. The card service is `0001cfd4-2730-4bb8-b160-502596e4c2fe`, and its characteristics share that suffix:
+
+| Characteristic | Purpose |
+|---|---|
+| `0002` REQ_OP | Write requests (8 bytes) |
+| `0003` DATA_TX | Responses (indicate). Byte 1: bit 7 = more fragments, bits 0–5 = length. Byte 2: opcode |
+| `0004` OP_STS | Indicate; write `60 00` to pull the next fragment |
+| `0005` BTN_STS | Indicate: `01` big button, `02` motion |
+| `0006` IMD_LED | 10 RGB LEDs, 2 bytes each: `[flag<<4 \| R][G<<4 \| B]` |
+| `0007` LED_BRT_SEQ | 5 slots × 8 brightness steps (nibbles) |
+| `0008` LED_TIME | Step timing (`0x14`) |
+
+`A3 1F 00 00 00 00 00 00` polls all five slots. The reply carries five card counts (bit 7 = read error) and five big-endian 16-bit values, one per slot: the XOR of the stacked cards' type IDs, which is just the card's ID when there's one card. Board slot *i* is game slot 4−*i*. The app polls about every 0.53 s. `board/DropMixBoard.swift` and `src/protocol.ts` are the reference.
+
+## Troubleshooting
+
+- **The bridge sits on "board scanning".** The board is asleep: press the big button. Also check that no phone or tablet is connected to it.
+- **Nothing happens and there's no Bluetooth prompt.** Your terminal doesn't have Bluetooth permission (System Settings → Privacy & Security → Bluetooth).
+- **`swiftc` errors about a missing toolchain or standard library.** A `swiftly` toolchain is shadowing Xcode. `board/build.sh` already strips swiftly from the environment, so run that instead of calling `swiftc` directly.
+- **The board's lights go dark while connected.** That's normal: a connected host owns the LEDs.
+- **Cmd+, doesn't open Preferences in Live.** On newer macOS it's under **Live → Settings…**.
+- **Is the control surface doing anything?** Live writes its actions to `~/Library/Preferences/Ableton/Live 10.1.43/Log.txt`. Search it for `Harmony:`.
+
+## Credits
+
+None of this exists without the people who did the hard part first:
+
+- **[unisasquatch/OpenMix](https://github.com/unisasquatch/OpenMix)** reverse engineered the board protocol (GATT layout, framing, poll opcodes, LED encoding, slot mapping) and verified it on hardware. Harmony's protocol layer follows their `BoardProtocol.cs` and `docs/BOARD.md`.
+- **[larc-firefly/DropMix-Probe](https://github.com/larc-firefly/DropMix-Probe)** mapped the GATT services from macOS and documented the bonding problem.
+- The DropMix preservation community, including [padraigfl](https://github.com/padraigfl), [ewbo44](https://github.com/ewbo44) and the folks behind the archived debug APK, kept the game and its card data alive.
+
+DropMix is a trademark of Hasbro. Harmony is an unofficial fan project and isn't affiliated with Hasbro or Harmonix.
+
+## License
+
+Copyright (C) 2026 Jonathan Hart
+
+Harmony is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License v3.0](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It's released under the same license as [OpenMix](https://github.com/unisasquatch/OpenMix), whose protocol work it builds on.
+
+Harmony is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.

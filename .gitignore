@@ -1,0 +1,5 @@
+node_modules/
+board/dropmix-board
+live/**/Samples/
+live/**/Backup/
+live/*Project/
