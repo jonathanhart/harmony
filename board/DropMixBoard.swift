@@ -1,7 +1,7 @@
 // dropmix-board: the macOS hardware layer for Harmony.
 //
 // Owns the two things that need native APIs — the BLE link to the DropMix board (CoreBluetooth)
-// and a virtual MIDI source named "DropMix" (CoreMIDI) — and nothing else. All protocol
+// and a virtual MIDI source and destination named "DropMix" (CoreMIDI) — and nothing else. All protocol
 // interpretation lives in the TypeScript bridge (src/).
 //
 // stdout: one JSON event per line
@@ -9,6 +9,7 @@
 //   {"ev":"info","key":"firmware|battery|name","value":"..."}
 //   {"ev":"frame","op":163,"payload":"0101..."}      reassembled DATA_TX response
 //   {"ev":"button","code":1}                          BTN_STS (01 = big button, 02 = motion)
+//   {"ev":"midi","bytes":[248]}                       MIDI from Live on the "DropMix" destination
 //   {"ev":"log","msg":"..."}
 // stdin: one JSON command per line
 //   {"cmd":"midi","bytes":[144,36,127]}
@@ -37,10 +38,21 @@ func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
 final class Midi {
     private var client = MIDIClientRef()
     private var source = MIDIEndpointRef()
+    private var destination = MIDIEndpointRef()
 
     init(name: String) {
         MIDIClientCreateWithBlock("Harmony" as CFString, &client, nil)
         MIDISourceCreate(client, name as CFString, &source)
+        // What Live sends back (clock, clip states) is forwarded to the bridge untouched.
+        MIDIDestinationCreateWithBlock(client, name as CFString, &destination) { list, _ in
+            var bytes: [UInt8] = []
+            var packet = list.pointee.packet
+            for _ in 0..<list.pointee.numPackets {
+                bytes += withUnsafeBytes(of: packet.data) { Array($0.prefix(Int(packet.length))) }
+                packet = MIDIPacketNext(&packet).pointee
+            }
+            if !bytes.isEmpty { DispatchQueue.main.async { emit(["ev": "midi", "bytes": bytes.map(Int.init)]) } }
+        }
     }
 
     func send(_ bytes: [UInt8]) {
@@ -93,11 +105,26 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { reset("connect failed: \(String(describing: error))") }
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) { reset("disconnected: \(String(describing: error))") }
 
+    // Hang up politely so the board isn't stranded mid-session, then exit. An abrupt process
+    // death left the board red and not advertising until it was power-cycled.
+    private var quitting = false
+    func shutdown() {
+        guard !quitting else { return }
+        quitting = true
+        pollTimer?.invalidate(); pollTimer = nil
+        central.stopScan()
+        guard let p = board else { exit(0) }
+        emit(["ev": "log", "msg": "disconnecting"])
+        central.cancelPeripheralConnection(p)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(0) }   // don't wait forever
+    }
+
     private func reset(_ why: String) {
+        if quitting { exit(0) }
         emit(["ev": "log", "msg": why])
         emit(["ev": "status", "state": "disconnected"])
         pollTimer?.invalidate(); pollTimer = nil
-        board = nil; chars = [:]; subscribed = 0; awaitingReply = false; fragment = Data()
+        board = nil; chars = [:]; inFlight = []; pending = [:]; subscribed = 0; awaitingReply = false; fragment = Data()
         scan()
     }
 
@@ -141,8 +168,10 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didWriteValueFor ch: CBCharacteristic, error: Error?) {
         if let e = error {
             emit(["ev": "log", "msg": "write \(ch.uuid) failed: \(e)"])
+            if ch.uuid == IMD_LED { ledStats.failed += 1 }
             if ch.uuid == REQ_OP { awaitingReply = false }
         }
+        wrote(ch.uuid)
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
@@ -176,9 +205,29 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     // MARK: commands
 
+    // The pulse rewrites the LEDs many times a second. Keep one write per characteristic in
+    // flight and replace whatever is waiting, so the lights never lag behind a growing queue.
+    private var inFlight = Set<CBUUID>()
+    private var pending: [CBUUID: Data] = [:]
+    private var ledStats = (sent: 0, acked: 0, replaced: 0, failed: 0)
+    func reportStats() {
+        guard board != nil, ledStats.sent > 0 || ledStats.replaced > 0 else { return }
+        emit(["ev": "log", "msg": "leds sent \(ledStats.sent) acked \(ledStats.acked) replaced \(ledStats.replaced) failed \(ledStats.failed) waiting \(inFlight.contains(IMD_LED))"])
+        ledStats = (0, 0, 0, 0)
+    }
+
     func write(_ uuid: CBUUID, _ bytes: [UInt8]) {
         guard let p = board, let ch = chars[uuid] else { return }
+        if inFlight.contains(uuid) { pending[uuid] = Data(bytes); if uuid == IMD_LED { ledStats.replaced += 1 }; return }
+        inFlight.insert(uuid)
+        if uuid == IMD_LED { ledStats.sent += 1 }
         p.writeValue(Data(bytes), for: ch, type: .withResponse)
+    }
+
+    private func wrote(_ uuid: CBUUID) {
+        if uuid == IMD_LED { ledStats.acked += 1 }
+        inFlight.remove(uuid)
+        if let next = pending.removeValue(forKey: uuid) { write(uuid, [UInt8](next)) }
     }
 }
 
@@ -188,7 +237,11 @@ let board = Board()
 var stdinBuffer = Data()
 FileHandle.standardInput.readabilityHandler = { h in
     let chunk = h.availableData
-    if chunk.isEmpty { exit(0) }   // bridge went away
+    if chunk.isEmpty {   // bridge went away
+        h.readabilityHandler = nil
+        DispatchQueue.main.async { board.shutdown() }
+        return
+    }
     DispatchQueue.main.async {
         stdinBuffer.append(chunk)
         while let nl = stdinBuffer.firstIndex(of: 0x0A) {
@@ -206,5 +259,18 @@ FileHandle.standardInput.readabilityHandler = { h in
         }
     }
 }
+
+// Ctrl+C reaches us too (same process group), as do kill and a closed terminal window.
+var signalSources: [DispatchSourceSignal] = []
+for sig in [SIGINT, SIGTERM, SIGHUP] {
+    signal(sig, SIG_IGN)
+    let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+    src.setEventHandler { board.shutdown() }
+    src.resume()
+    signalSources.append(src)
+}
+
+// TODO: temporary diagnostics for the pulse; remove once the lights are confirmed on hardware.
+let statsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in board.reportStats() }
 
 RunLoop.main.run()

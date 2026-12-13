@@ -67,8 +67,9 @@ This copies `live/remote-script/Harmony` into `~/Music/Ableton/User Library/Remo
 
 1. **Restart Live.** Live only scans for control surfaces at startup.
 2. Open **Live → Settings… → Link MIDI**.
-3. In the Control Surface table, set row 1 to **Control Surface: Harmony** and **Input: DropMix**. Leave Output as None.
-4. Close the window. Live's status bar says "Harmony: DropMix connected".
+3. In the Control Surface table, set row 1 to **Control Surface: Harmony**, **Input: DropMix** and **Output: DropMix**.
+4. In the MIDI Ports list below it, find **Output: DropMix** and turn on **Sync**. Live then sends its clock to the board, which the lights pulse to.
+5. Close the window. Live's status bar says "Harmony: DropMix connected".
 
 You don't need any MIDI mapping. The control surface handles launching directly.
 
@@ -79,6 +80,8 @@ Make a Session View set with your tracks left to right, one clip per track. Trac
 - **Drop a card** in a slot to launch that track's clip. It waits for the next bar, using Live's global launch quantization. If the transport is stopped, it starts.
 - **Lift the card** to stop that track on the bar.
 - **Press the big button** to start or stop the transport.
+
+**Experimental, still being tuned:** while the transport runs, each card's slot pulses in its colour on every beat. A card that's cued and waiting for the next bar pulses twice per beat until it comes in. When the transport stops, the lights hold steady.
 
 Any card works in any slot. The board is the source of truth: a clip playing in a slot with no card on it gets stopped within about 2 seconds, however it was started.
 

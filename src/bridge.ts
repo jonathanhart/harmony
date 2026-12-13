@@ -6,6 +6,7 @@ import {
   BUTTON_NOTE, CONTROL_CHANNEL, SLOT_GATE_NOTE, noteOff, noteOn, slotChannel, trigger,
 } from "./midi-map";
 import { OP_POLL, SLOTS, ctiHex, encodeBrightness, encodeLeds, hexToBytes, parsePoll, type Rgb } from "./protocol";
+import { BeatClock, pulse } from "./pulse";
 import { SlotTracker, type SlotChange } from "./slots";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -17,6 +18,7 @@ type BoardEvent =
   | { ev: "info"; key: string; value: string }
   | { ev: "frame"; op: number; payload: string }
   | { ev: "button"; code: number }
+  | { ev: "midi"; bytes: number[] }
   | { ev: "log"; msg: string };
 
 // One colour per card index, so a card always lights its slot the same way.
@@ -34,20 +36,54 @@ let connected = false;
 
 const daemon = Bun.spawn([DAEMON], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
 const send = (cmd: string, bytes: number[]) => {
+  if (stopping) return;
   daemon.stdin.write(JSON.stringify({ cmd, bytes }) + "\n");
   daemon.stdin.flush();
 };
 const midi = (...msgs: number[][]) => msgs.forEach((m) => send("midi", m));
 
-function pushLights() {
-  if (!connected) return;
-  // Both sides of a slot show its card's colour.
-  send("leds", encodeLeds([...slotColour, ...slotColour]));
+// Each slot's colour, scaled by the beat pulse. Both sides of a slot show its card's colour.
+const clock = new BeatClock();
+let lastLeds = "";
+function pushLights(force = false) {
+  if (!connected || (hello && !force)) return;
+  const phase = clock.phase(performance.now());
+  const lit = slotColour.map((c, s) => {
+    if (!c) return null;
+    const k = pulse(phase, clock.clips[s]!);
+    return { r: c.r * k, g: c.g * k, b: c.b * k };
+  });
+  const leds = encodeLeds([...lit, ...lit]);
+  const key = leds.join(",");
+  if (!force && key === lastLeds) return; // 4-bit colour: most frames repeat the last one
+  lastLeds = key;
+  send("leds", leds);
+}
+const PULSE_FRAME_MS = 30;
+setInterval(pushLights, PULSE_FRAME_MS);
+
+// A rainbow runs around the slots when the board wakes up. A small hello.
+let hello = false;
+async function sayHello() {
+  hello = true;
+  pushBrightness();
+  const hue = (h: number): Rgb => {
+    const f = (n: number) => Math.max(0, Math.min(1, Math.abs(((h * 6 + n) % 6) - 3) - 1));
+    return { r: f(0), g: f(4), b: f(2) };
+  };
+  for (let step = 0; step < 20 && connected; step++) {
+    const ring = Array.from({ length: SLOTS }, (_, s) => hue((s / SLOTS + step / 10) % 1));
+    send("leds", encodeLeds([...ring, ...ring]));
+    await Bun.sleep(60);
+  }
+  hello = false;
+  pushBrightness();
+  pushLights(true);
 }
 
 function pushBrightness() {
   if (!connected) return;
-  send("brightness", encodeBrightness(slotColour.map((c) => new Array(8).fill(c ? 1 : 0))));
+  send("brightness", encodeBrightness(slotColour.map((c) => new Array(8).fill(c || hello ? 1 : 0))));
 }
 
 async function apply(change: SlotChange) {
@@ -74,7 +110,7 @@ async function onEvent(e: BoardEvent) {
     case "status":
       log(`board ${e.state}`);
       connected = e.state === "connected";
-      if (connected) { pushLights(); pushBrightness(); }
+      if (connected) { pushBrightness(); void sayHello(); }
       if (e.state === "disconnected") for (const c of tracker.clear()) await apply(c);
       break;
     case "info":
@@ -92,6 +128,12 @@ async function onEvent(e: BoardEvent) {
       if (note) midi(...trigger(CONTROL_CHANNEL, note));
       break;
     }
+    case "midi": {
+      const before = clock.clips.join();
+      clock.receive(e.bytes, performance.now());
+      if (clock.clips.join() !== before) log(`live: ${clock.clips.map((c, s) => `${s}:${c}`).join(" ")}`);
+      break;
+    }
     case "log":
       log(`daemon: ${e.msg}`);
   }
@@ -106,7 +148,19 @@ setInterval(() => {
   if (!connected) return;
   tracker.state.forEach((s, slot) => { if (s.count === 0) midi(noteOff(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot))); });
 }, RESYNC_EVERY_MS);
-process.on("SIGINT", () => { daemon.kill(); process.exit(0); });
+// Closing the daemon's stdin makes it disconnect from the board cleanly before exiting. If that
+// stalls, force our way out so Ctrl+C always works.
+let stopping = false;
+async function stop(signal: string) {
+  if (stopping) process.exit(1);   // second Ctrl+C: leave now
+  stopping = true;
+  log(`stopping (${signal})`);
+  setTimeout(() => { daemon.kill(9); process.exit(1); }, 2000).unref();
+  try { daemon.stdin.end(); } catch {}
+  await daemon.exited;
+  process.exit(0);
+}
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => void stop(sig));
 log(`Harmony bridge up. MIDI port "DropMix". Press the big button to wake the board.`);
 
 let buffer = "";

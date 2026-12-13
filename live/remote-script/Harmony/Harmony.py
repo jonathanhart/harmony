@@ -6,8 +6,12 @@
 #   ch 1 note 60    on   -> big button: toggle transport
 # Card-specific notes (channels 2-6) are logged for now; per-card clip selection comes later.
 #
+# Sends back on its Output port (also "DropMix"): ch 16 CC 20+s = slot s clip state
+# (0 stopped, 1 queued, 2 playing). Turn on Sync for that output too: the bridge pulses the
+# board's lights to Live's MIDI clock.
+#
 # Installed by live/install-remote-script.sh into ~/Music/Ableton/User Library/Remote Scripts/.
-# Select it in Live: Preferences > Link MIDI > Control Surface "Harmony", Input "DropMix".
+# Select it in Live: Preferences > Link MIDI > Control Surface "Harmony", Input and Output "DropMix".
 from __future__ import absolute_import
 
 import Live
@@ -17,6 +21,13 @@ SLOTS = 5
 GATE_BASE = 36
 BUTTON_NOTE = 60
 NOTE_ON, NOTE_OFF = 0x90, 0x80
+
+# Clip state back to the bridge (src/pulse.ts): ch 16 CC 20+s.
+CC = 0xB0
+STATE_CHANNEL = 15
+STATE_CC_BASE = 20
+STOPPED, QUEUED, PLAYING = 0, 1, 2
+STATE_REFRESH_TICKS = 20
 
 
 class Harmony(ControlSurface):
@@ -55,6 +66,28 @@ class Harmony(ControlSurface):
             self.log_message("Harmony: button -> transport %s" % ("play" if self.song().is_playing else "stop"))
         elif 1 <= channel <= SLOTS and on:
             self.log_message("Harmony: slot %d card note %d" % (channel - 1, note))
+
+    # Tell the bridge each slot's clip state, so the board can double-pulse a cued card.
+    # Live calls update_display about every 100 ms; send changes, and everything every ~2 s in
+    # case the bridge started after Live.
+    def update_display(self):
+        ControlSurface.update_display(self)
+        self._state_ticks = (getattr(self, "_state_ticks", 0) + 1) % STATE_REFRESH_TICKS
+        sent = getattr(self, "_sent_states", [None] * SLOTS)
+        for slot in range(SLOTS):
+            state = self._clip_state(slot)
+            if state != sent[slot] or self._state_ticks == 0:
+                self._send_midi((CC | STATE_CHANNEL, STATE_CC_BASE + slot, state))
+                sent[slot] = state
+        self._sent_states = sent
+
+    def _clip_state(self, slot):
+        track = self._track(slot)
+        if track is None:
+            return STOPPED
+        if track.fired_slot_index >= 0:
+            return QUEUED
+        return PLAYING if track.playing_slot_index >= 0 else STOPPED
 
     def _track(self, slot):
         tracks = self.song().tracks
