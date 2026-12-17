@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { HAT_LINES, KICK_LINES, KICK_PADS, PERC_PADS, PERCUSSION_LINES } from "../src/tools/drums";
-import { ACID_LINES, ACID_ROOT, C_MINOR, LEAD_LINES, LOOP_LINES, parse, SUB_LINES, SUB_ROOT } from "../src/tools/keyed";
+import { ACID_LINES, ACID_ROOT, C_MINOR, parse, SUB_LINES, SUB_ROOT } from "../src/tools/keyed";
 
-const KEYED = { sub: SUB_LINES, acid: ACID_LINES, loops: LOOP_LINES, lead: LEAD_LINES };
+const KEYED = { sub: SUB_LINES, acid: ACID_LINES };
 const DRUMS = [KICK_LINES, HAT_LINES, PERCUSSION_LINES];
 
 test("every keyed note is in C minor", () => {
@@ -70,4 +70,14 @@ test("accents, ghosts and octaves", () => {
 
 test("a bar with the wrong step count is refused", () => {
   expect(() => parse("t", "1 . . .", SUB_ROOT)).toThrow("16");
+});
+
+test("slides overlap the next note so a mono synth glides; plain notes don't", () => {
+  const [slid, next, plain] = parse("t", "1~ 3 5 . . . . . . . . . . . . .", ACID_ROOT).notes;
+  expect(slid!.time + slid!.duration).toBeGreaterThan(next!.time);
+  expect(next!.time + next!.duration).toBeLessThan(plain!.time);
+});
+
+test("twelve acid lines for slot E", () => {
+  expect(ACID_LINES.length).toBe(12);
 });

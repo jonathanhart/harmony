@@ -1,5 +1,4 @@
-// The in-key parts of the loop set: the bass (slot D) and the wildcard slot E's acid, keys and
-// lead lines.
+// The in-key parts of the loop set: the bass (slot D) and the acid (slot E), one per card row.
 //
 // Every line is written as degrees of C natural minor, so any card can follow any other and
 // all the tracks agree. Each track plays through Scale (locked to C minor, so notes played by
@@ -11,10 +10,12 @@
 //   1+3+5 a chord (any degrees, each with its own octave marks)
 //   .     rest                -      hold the previous note or chord one more step
 //   !     accent (prefix)     ?      ghost (prefix)
+//   ~     slide (suffix): the note runs into the next one, so a mono synth with glide slides
 
 export const C_MINOR = [0, 2, 3, 5, 7, 8, 10];
 const STEP = 0.25; // beats per 16th
 const GATE = 0.8; // fraction of a step a short note sounds
+const SLIDE = 1.1; // a slid note overlaps the next by a tenth of a step, so glide kicks in
 
 export interface Note { time: number; duration: number; pitch: number; velocity: number }
 export interface Line { name: string; beats: number; notes: Note[] }
@@ -40,40 +41,7 @@ export const SUB: [string, string][] = [
   ["Funk Sub", "1 . 1' 1 . 1 7, . 1 . 1' . 5, 6, 7, ."],
 ];
 
-// Acid lines, an octave above the sub.
-export const ACID_ROOT = 48; // C2
-export const ACID: [string, string][] = [
-  ["Acid One", "!1 1 1' . 3 1 . !5, 1 . 1' 1 !7, . 1 3"],
-  ["Acid Two", "1 1' . 1 !3' 1 7, . 1 1' . !4 1 . 6, 7, | 1 . 1' 1 !5' . 1 3 1 . 1' !7 . 5 4 3"],
-  ["Acid Three", "!1 . 1 1' !1 . 3' 1 . 1 !6 . 1 5' . 3'"],
-  ["Squelch Stairs", "1 3 !5 1' ?1 3 5 !1' 3' . 1' 5 !3 1 ?5, 7,"],
-  ["Hooky", "!1' . . 7 . . !5 . 1' . 7 . 5 - 3 - | !1' . . 7 . . !5 . 3' . 1' . 7 - 5 -"],
-  ["Rubber Band", "1 1' 1 1' !3 3' 1 1' 1 1' 1 1' !7, 7 1 1'"],
-  ["Machine Gun", "!1 ?1 ?1 !1 ?1 ?1 !1 ?1 !3 ?3 !4 ?4 !5 ?5 !7 ?7"],
-  ["Minor Arp", "1 3 5 1' 5 3 1 3 5 1' 3' 1' 5 3 1 5,"],
-  ["Octave Rumble", "1 ?1 1' ?1 1 ?1 1' ?1 1 ?1 1' ?1 1 ?1 1' ?1"],
-  ["Rave Riff", "1 . 1 7, . 1 . 3 . 1 . 7, 1 . 5, . | 1 . 1 7, . 1 . 4 . 3 . 1 7, . 6, ."],
-  ["Bleep Call", ". . 5' . . . 5' . . 3' . . 1' . . . | . . 5' . . . 5' . . 7' . . 1'' . . ."],
-  ["Dropout", "!1 1' 3' 1' . . . . !1 1' 3' 1' 5' - 3' -"],
-  ["Wiggle", "1 2 1 7, 1 2 3 2 1 2 1 7, 6, 7, 1 ."],
-];
 
-// Stabs, chords and plucks, an octave above the acid.
-export const LOOP_ROOT = 60; // C3
-export const LOOPS: [string, string][] = [
-  ["Dub Chords", ". . 1+3+5 . . . 1+3+5 . . . 1+3+5 . . . 1+3+5 . | . . 6,+1+3 . . . 6,+1+3 . . . 7,+2+4 . . . 7,+2+4 ."],
-  ["Detroit Stabs", "!1+3+5+7 . . 1+3+5+7 . . 1+3+5+7 . . . 4+6+1' . . . . . | !6,+1+3+5 . . 6,+1+3+5 . . 6,+1+3+5 . . . 7,+2+4 . . . . ."],
-  ["Chord Pump", "1+3+5 . 1+3+5 . 1+3+5 . 1+3+5 . 1+3+5 . 1+3+5 . 1+3+5 . 1+3+5 . | 4+6+1' . 4+6+1' . 4+6+1' . 4+6+1' . 5+7+2' . 5+7+2' . 5+7+2' . 5+7+2' ."],
-  ["Pad Wash", "1+3+5+7 - - - - - - - - - - - - - - - | 6,+1+3+5 - - - - - - - - - - - 7,+2+4 - - -"],
-  ["Pluck Arp", "1 3 5 7 1' 7 5 3 1 3 5 7 1' 7 5 3 | 6, 1 3 5 6 5 3 1 7, 2 4 6 7 6 4 2"],
-  ["Rave Stabs", "!1+3+5 . . !1+3+5 . . !1+3+5 . . . . . 7,+2+4 . . . | !6,+1+3 . . !6,+1+3 . . !6,+1+3 . . . . . 5,+7,+2 . . ."],
-  ["Organ Skank", ". . ?1+3+5 1+3+5 . . ?1+3+5 1+3+5 . . ?1+3+5 1+3+5 . . ?1+3+5 1+3+5"],
-  ["Call and Answer", "5' . 3' . 1' . . . . . . . . . . . | . . . . . . . . 4' . 5' . 7 - . ."],
-  ["Bell Loop", "1' . 5 . 3' . 5 . 1' . 5 . 4' . 3' . | 1' . 5 . 3' . 5 . 7 . 5 . 2' - . ."],
-  ["Offbeat Piano", ". . 1+3+5 . . . 1+3+5 . . . 4+6+1' . . . 4+6+1' . | . . 6,+1+3 . . . 6,+1+3 . . . 5,+7,+2 . . . 5,+7,+2 ."],
-  ["Minor Swells", "1+5 - - - - - - - 3+7 - - - - - - - | 4+1' - - - - - - - 5+2' - - - - - - -"],
-  ["Hocket", "1 . . 5 . . 3' . . 7 . . 1' . 5 . | 6, . . 3 . . 1' . . 6 . . 5 . 3 ."],
-];
 
 export function parse(name: string, pattern: string, root: number): Line {
   const bars = pattern.split("|").map((b) => b.trim().split(/\s+/));
@@ -87,29 +55,38 @@ export function parse(name: string, pattern: string, root: number): Line {
       for (const n of last) n.duration = (step + 1) * STEP - n.time; // tie through the end of this step
       return;
     }
-    const m = token.match(/^([!?]?)(.+)$/)!;
+    const m = token.match(/^([!?]?)(.+?)(~?)$/)!;
+    const slide = m[3] === "~";
     const velocity = m[1] === "!" ? 127 : m[1] === "?" ? 64 : 100;
     last = m[2]!.split("+").map((part) => {
       const d = part.match(/^([1-7])([',]*)$/);
       if (!d) throw new Error(`${name}: bad token "${token}"`);
       const octave = [...d[2]!].reduce((o, c) => o + (c === "," ? -1 : 1), 0);
-      return { time: step * STEP, duration: STEP * GATE, pitch: root + C_MINOR[Number(d[1]) - 1]! + 12 * octave, velocity };
+      return { time: step * STEP, duration: slide ? STEP * SLIDE : STEP * GATE, pitch: root + C_MINOR[Number(d[1]) - 1]! + 12 * octave, velocity };
     });
     notes.push(...last);
   });
   return { name, beats: bars.length * 4, notes };
 }
 
-// Leads and bleeps, two octaves above the acid.
-export const LEAD_ROOT = 72; // C4
-export const LEAD: [string, string][] = [
-  ["Bleep Call", ". . 5 . . . 5 . . 3 . . 1 . . . | . . 5 . . . 5 . . 7 . . 1' . . ."],
-  ["Minor Arp", "1 3 5 1' 5 3 1 3 5 1' 3' 1' 5 3 1 5,"],
-  ["Space Hook", "1' - - 7 5 - - - 3 - 4 - 5 - - - | 1' - - 7 5 - - - 7 - - - 5 - - -"],
-  ["Echo Steps", "5 . . 5 . . 5 . 4 . . 4 . . 3 . | 1 . . 1 . . 3 . 4 . 5 . 7 - - -"],
+
+// Slot E: acid. One mono synth, the filter doing the talking: accents open it (Auto Filter's
+// envelope follower), slides glide, and the lines stay dark, sparse and close to the root.
+export const ACID_ROOT = 48; // C2
+export const ACID: [string, string][] = [
+  ["Root Squelch", "!1 . 1 1' . 1 !1 . 1 . 1' 1 . !1 1 ."],
+  ["Low Walk", "1 . . 1 7, . 1 . !3 . 1 . 7,~ 1 . ."],
+  ["Octave Jab", "1 1' . 1 . 1' 1 . 1 1' . !1' . 1 1' ."],
+  ["Fifth Stab", "!1 . 5, . 1 . 1 5, . 1 . !5 . 1 . ."],
+  ["Slide Down", "1'~ 7~ 5 . 1 . 1 . 1'~ 7~ 5 . 3 . 1 ."],
+  ["Sixteenth Pulse", "1 1 3 1 1 1 !4 1 1 1 3 1 1 !7, 1 1"],
+  ["Question", "1 . 1 . !3 . 1 . 1 . 1 . 4~ 3 . . | 1 . 1 . !3 . 1 . 1 . 7, . 1~ 1' . ."],
+  ["Hypnotic", "1 . 1 . 1 . 1 . 1 . 1 . 1 . !1' ."],
+  ["Dark Sixth", "1 . 6, . 1 . 1 6,~ 5, . 1 . !1 . 6, ."],
+  ["Accent Rain", "!1 1 1 !1 1 1 !1 1 1 !1 1 1 !1 1 !1' 1"],
+  ["Climb", "1 . 3 . 4 . 5 . 7 . 1' . !3' . 1' ."],
+  ["Rubber", "1~ 1' 1~ 1' 1 . 5,~ 1 1 . 1'~ 7 5 . 1 ."],
 ];
 
 export const SUB_LINES = SUB.map(([n, p]) => parse(n, p, SUB_ROOT));
 export const ACID_LINES = ACID.map(([n, p]) => parse(n, p, ACID_ROOT));
-export const LOOP_LINES = LOOPS.map(([n, p]) => parse(n, p, LOOP_ROOT));
-export const LEAD_LINES = LEAD.map(([n, p]) => parse(n, p, LEAD_ROOT));

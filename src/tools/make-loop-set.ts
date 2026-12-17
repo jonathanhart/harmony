@@ -4,17 +4,15 @@
 // --blank builds an empty deck instead: five audio tracks (Kicks, Hats, Percussion, Bass, Wildcard)
 // by 12 rows, A1 to E12, for mapping cards to positions first and dropping your own loops in after.
 //
-//   A  1 Kicks       4 kick patterns, 909 Core Kit                         (drums.ts)
-//   B  2 Hats        4 hat, snare and clap grooves, 909 Core Kit           (drums.ts)
-//   C  3 Percussion  4 hand-percussion grooves, Percussion Core Kit       (drums.ts)
-//   D  4 Bass        8 sub basslines, Sub808Bass                           (keyed.ts)
-//   E  5 Acid        the 10-clip wildcard: three tracks whose clips interleave down the rows,
-//      5 Keys        so a card on slot E steps acid (Muugy), keys (Analog Stab), lead (Soover)
-//      5 Lead                                                             (keyed.ts)
+//   A  1 Kicks       punchy four-on-the-floor kicks, 909 Core Kit + Drum Buss   (drums.ts)
+//   B  2 Hats        hat, snare and clap grooves, 909 Core Kit                  (drums.ts)
+//   C  3 Percussion  hand-percussion grooves, Percussion Core Kit               (drums.ts)
+//   D  4 Bass        sub basslines, Sub808Bass                                  (keyed.ts)
+//   E  5 Acid        acid: one mono synth through a resonant, moving filter    (keyed.ts)
 //
-// The starter pack holds 30 clips, one per card in a 30-card deck; without --starter every
-// location A1..E12 is filled. A track's leading number is its board slot; the
-// Harmony control surface launches a slot's clips across every track that carries its number.
+// Your own loops set fills every location, 12 rows of each, A1 to E12. The starter pack is a
+// 30-card deck (4, 4, 4, 8 and 10). A track's leading number is its board slot; the Harmony
+// control surface launches a slot's clips across every track that carries its number.
 // Labels read "letter of the slot + row from 1", so E3 is slot E, row 3, whichever E track holds it.
 //
 // The set holds only MIDI written for this project: no audio. Bass and E are written in C minor and
@@ -25,7 +23,7 @@
 import { $ } from "bun";
 import { join } from "node:path";
 import { HAT_LINES, KICK_LINES, PERCUSSION_LINES } from "./drums";
-import { ACID_LINES, LEAD_LINES, LOOP_LINES, SUB_LINES, type Line } from "./keyed";
+import { ACID_LINES, SUB_LINES, type Line } from "./keyed";
 
 const LIVE_APP = "/Applications/Ableton Live 10 Standard.app/Contents/App-Resources";
 const LIVE_DEFAULT = `${LIVE_APP}/Versions/DefaultLiveSet.als`;
@@ -58,29 +56,7 @@ function pick(lines: Line[], names: string[]): Line[] {
 // and its clips by row. Rows a track leaves empty belong to its slot's other tracks.
 interface Track { slot: number; name: string; colour: number; keyed: boolean; rows: (Line | undefined)[]; audio?: boolean }
 const column = (lines: Line[]) => lines;
-/** Spread one slot's lines across several tracks, taking turns down the rows. */
-function interleave(...groups: Line[][]): (Line | undefined)[][] {
-  const rows = groups.map(() => [] as (Line | undefined)[]);
-  const longest = Math.max(...groups.map((g) => g.length));
-  let r = 0;
-  for (let i = 0; i < longest; i++) {
-    groups.forEach((g, k) => {
-      if (!g[i]) return;
-      rows[k]![r++] = g[i];
-    });
-  }
-  return rows;
-}
 // The starter pack is a 30-card deck; your own loops set fills every location, A1 to E12.
-const [acid, keys, lead] = starter
-  ? interleave(
-    pick(ACID_LINES, ["Acid One", "Squelch Stairs", "Rubber Band", "Hooky"]),
-    pick(LOOP_LINES, ["Dub Chords", "Detroit Stabs", "Chord Pump"]),
-    pick(LEAD_LINES, ["Bleep Call", "Space Hook", "Minor Arp"]))
-  : interleave(
-    pick(ACID_LINES, ["Acid One", "Squelch Stairs", "Rubber Band", "Hooky"]),
-    pick(LOOP_LINES, ["Dub Chords", "Detroit Stabs", "Chord Pump", "Pluck Arp"]),
-    pick(LEAD_LINES, ["Bleep Call", "Space Hook", "Minor Arp", "Echo Steps"]));
 const FULL = 12;
 const BLANK_TRACKS: Track[] = ["Kicks", "Hats", "Percussion", "Bass", "Wildcard"].map((name, i) => (
   { slot: i + 1, name, colour: [1, 13, 5, 17, 25][i]!, keyed: false, rows: [], audio: true }));
@@ -95,9 +71,7 @@ const TRACKS: Track[] = blank ? BLANK_TRACKS : [
     ? pick(SUB_LINES, ["Offbeat House", "Rolling Sub", "Sub Pulse", "Garage Bounce", "Deep Walk", "Long Hold", "Stepper", "Syncopated Sub"])
     : pick(SUB_LINES, ["Offbeat House", "Rolling Sub", "Sub Pulse", "Garage Bounce", "Deep Walk", "Long Hold", "Stepper", "Syncopated Sub",
       "Dub Steps", "Offbeat Pairs", "Disco Octaves", "Minimal Thump"]) },
-  { slot: 5, name: "Acid", colour: 25, keyed: true, rows: acid! },
-  { slot: 5, name: "Keys", colour: 24, keyed: true, rows: keys! },
-  { slot: 5, name: "Lead", colour: 23, keyed: true, rows: lead! },
+  { slot: 5, name: "Acid", colour: 25, keyed: true, rows: ACID_LINES.slice(0, starter ? 10 : FULL) },
 ];
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

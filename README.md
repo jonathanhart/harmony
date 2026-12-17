@@ -105,13 +105,13 @@ In live mode, each drop prints `card 12 = A1`, and Live plays whatever clip sits
 
 | Slot | Track | What's on it | Sound |
 |---|---|---|---|
-| A | 1 Kicks | 4 kicks: four on the floor, hard 909, ghost kick, broken | 909 Core Kit |
+| A | 1 Kicks | 4 punchy four-on-the-floor kicks, every hit full velocity | 909 Core Kit + Drum Buss |
 | B | 2 Hats | 4 grooves of hats, snares, claps, rim and ride | 909 Core Kit |
 | C | 3 Percussion | 4 hand-percussion grooves: congas, shaker and clave, bongos and tambourine, Latin house | Percussion Core Kit |
 | D | 4 Bass | 8 sub basslines: offbeat house, rolling, pulse, garage, deep walk, long hold, stepper, syncopated | Sub808Bass |
-| E | 5 Acid, 5 Keys, 5 Lead | The wildcard: 10 clips that take turns across three synths, acid, chord stabs and leads | Muugy, Analog Stab, Soover |
+| E | 5 Acid | 10 acid lines: dark, sparse, with accents and slides. One mono synth; Auto Filter's envelope follower opens on accents and a slow LFO sweeps | MINI 1OSC + Auto Filter + Saturator |
 
-A slot can own several tracks: any track whose name starts with the slot's number belongs to it, and the slot's clips are read down the rows across all of them. That's how slot E mixes three synths. Print the label sheet beside the set (`Harmony Starter labels.html`), or make one for any set with `bun run labels <set.als>`.
+A slot can own several tracks: any track whose name starts with the slot's number belongs to it, and the slot's clips are read down the rows across all of them. Print the label sheet beside the set (`Harmony Starter labels.html`), or make one for any set with `bun run labels <set.als>`.
 
 **Nothing to clear.** Every loop is a MIDI pattern written for this project (GPL like the rest of the code), and the set contains no audio at all. The sounds are presets from the Core Library that comes with every copy of Live 10. When the set opens, the Harmony control surface loads each channel's preset through Live's browser, so install the control surface first (step 3) and give it a few seconds. Save the set afterwards to keep the instruments in it.
 

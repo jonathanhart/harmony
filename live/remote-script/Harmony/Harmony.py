@@ -83,7 +83,7 @@ PRESETS = {
     "Percussion": ("drums", ["Percussion Core Kit"]),
     "Bass": ("instruments", ["Simpler", "Bass", "Sub808Bass"]),
     "Sub": ("instruments", ["Simpler", "Bass", "Sub808Bass"]),
-    "Acid": ("instruments", ["Simpler", "Bass", "Muugy"]),
+    "Acid": ("instruments", ["Simpler", "Bass", "MINI 1OSC"]),  # a raw oscillator; the filter below talks
     "Keys": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
     "Loops": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
     "Lead": ("instruments", ["Simpler", "Synth Lead", "Soover"]),
@@ -93,6 +93,17 @@ PRESETS = {
 EFFECTS = {
     "Kicks": [("audio_effects", ["Drum Buss"], "DrumBuss",
                {"Drive": 0.35, "Crunch": 0.25, "Transients": 0.75, "Boom": 0.45, "Compressor": 1.0})],
+    # Acid: a low, resonant filter that accents kick open (envelope follower) and a slow synced
+    # sweep, then grit.
+    "Acid": [("audio_effects", ["Auto Filter"], "AutoFilter",
+              {"Frequency": 0.32, "Resonance": 0.8, "Env. Modulation": 0.8, "Env. Attack": 0.02,
+               "Env. Release": 0.18, "LFO Amount": 0.2, "LFO Sync": 1.0}),
+             ("audio_effects", ["Saturator"], "Saturator", {"Drive": 0.35})],
+}
+# Instrument settings after loading, same fractions. The acid synth plays one voice and glides
+# between overlapping (slid) notes.
+INSTRUMENT_SETTINGS = {
+    "Acid": {"Voices": 0.0, "Glide": 1.0, "Glide Mode": 1.0, "Glide Time": 0.25},
 }
 PRESET_LOAD_TRIES = 30  # one per ~2 s, while Live's browser finishes indexing
 
@@ -230,6 +241,8 @@ class Harmony(ControlSurface):
             if len(track.devices):
                 self.song().view.select_device(list(track.devices)[-1])
             browser.load_item(item)
+            instrument = next((d for d in track.devices if d.type == Live.Device.DeviceType.instrument), None)
+            self._apply(instrument, INSTRUMENT_SETTINGS.get(name, {}))
             self.log_message("Harmony: loaded %s onto %s" % (item.name, track.name))
             self.show_message("Harmony: %s loaded onto %s. Save the set to keep it." % (path[-1], track.name))
             return
@@ -249,12 +262,24 @@ class Harmony(ControlSurface):
             self.song().view.select_device(list(track.devices)[-1])
             browser.load_item(item)
             device = next((d for d in track.devices if d.class_name == class_name), None)
-            for param in (device.parameters if device else []):
-                if param.name in settings:
-                    param.value = param.min + settings[param.name] * (param.max - param.min)
+            self._apply(device, settings)
             self.log_message("Harmony: loaded %s onto %s%s" % (path[-1], track.name, "" if device else " (settings not applied)"))
             return True
         return False
+
+    def _apply(self, device, settings):
+        """Set parameters by name as fractions of their range; log what the device really calls
+        them, so a name that didn't match is easy to spot and fix."""
+        if device is None or not settings:
+            return
+        params = list(device.parameters)
+        for param in params:
+            if param.name in settings:
+                param.value = param.min + settings[param.name] * (param.max - param.min)
+        names = [p.name for p in params]
+        missing = [k for k in settings if k not in names]
+        self.log_message("Harmony: %s params: %s%s" % (device.class_name, ", ".join(names),
+                         ("  (no such params: %s)" % ", ".join(missing)) if missing else ""))
 
     def _browse(self, item, path):
         for name in path:
