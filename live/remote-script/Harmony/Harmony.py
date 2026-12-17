@@ -94,10 +94,11 @@ PRESETS = {
 EFFECTS = {
     "Kicks": [("audio_effects", ["Drum Buss"], "DrumBuss",
                {"Drive": 0.35, "Crunch": 0.25, "Transients": 0.75, "Boom Amt": 0.45, "Compressor On": 1.0})],
-    # Acid: bubbly, not screaming. Low resonance; the envelope follower pops the filter open on
-    # each note and lets it close fast, accents popping wider; a gentle synced sweep; light grit.
+    # Acid: sexy and low. High resonance on a low cutoff, so it sings down in the floor; the
+    # envelope follower nudges it open on each note and closes fast (bubbly), accents a little more;
+    # a gentle synced sweep; light grit.
     "Acid": [("audio_effects", ["Auto Filter"], "AutoFilter",
-              {"Frequency": ("~", 450), "Resonance": ("~", 25), "Env. Modulation": ("~", 60),
+              {"Frequency": ("~", 180), "Resonance": ("~", 70), "Env. Modulation": ("~", 35),
                "Env. Attack": 0.02, "Env. Release": ("~", 50), "LFO Amount": 0.1, "LFO Sync": 1.0}),
              ("audio_effects", ["Saturator"], "Saturator", {"Drive": ("~", 3)})],
 }
