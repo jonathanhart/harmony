@@ -35,6 +35,17 @@ test("slot A is kicks and nothing else; slot B never kicks", () => {
   for (const l of HAT_LINES) for (const n of l.notes) expect(kicks).not.toContain(n.pitch);
 });
 
+test("every slot A pattern hits every beat of every bar at full velocity", () => {
+  const kicks: number[] = KICK_PADS;
+  for (const l of KICK_LINES) {
+    for (const n of l.notes) if (n.velocity !== 127) throw new Error(`${l.name}: a whimpy kick at ${n.time}`);
+    for (let beat = 0; beat < l.beats; beat++) {
+      const hit = l.notes.some((n) => n.time === beat && kicks.includes(n.pitch) && n.velocity === 127);
+      if (!hit) throw new Error(`${l.name}: beat ${beat + 1} isn't a full-velocity kick`);
+    }
+  }
+});
+
 test("starter percussion uses only the Percussion Core Kit's hand percussion", () => {
   const allowed: number[] = Object.values(PERC_PADS);
   expect(PERCUSSION_LINES.length).toBeGreaterThanOrEqual(12);

@@ -88,6 +88,12 @@ PRESETS = {
     "Loops": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
     "Lead": ("instruments", ["Simpler", "Synth Lead", "Soover"]),
 }
+# Audio effects loaded after a track's instrument, with parameter settings as fractions of each
+# knob's range. Drum Buss makes slot A's kick hit the floor: drive, transients and low-end boom.
+EFFECTS = {
+    "Kicks": [("audio_effects", ["Drum Buss"], "DrumBuss",
+               {"Drive": 0.35, "Crunch": 0.25, "Transients": 0.75, "Boom": 0.45, "Compressor": 1.0})],
+}
 PRESET_LOAD_TRIES = 30  # one per ~2 s, while Live's browser finishes indexing
 
 
@@ -211,6 +217,8 @@ class Harmony(ControlSurface):
             if name not in PRESETS or not track.has_midi_input:
                 continue
             if any(d.type == Live.Device.DeviceType.instrument for d in track.devices):
+                if self._load_effect(track, name):
+                    return
                 continue
             browser = Live.Application.get_application().browser
             root, path = PRESETS[name]
@@ -226,6 +234,27 @@ class Harmony(ControlSurface):
             self.show_message("Harmony: %s loaded onto %s. Save the set to keep it." % (path[-1], track.name))
             return
         self._preset_tries = PRESET_LOAD_TRIES  # every track has its instrument
+
+    def _load_effect(self, track, name):
+        """Load the first of the track's EFFECTS it doesn't have yet. True if one was loaded."""
+        for root, path, class_name, settings in EFFECTS.get(name, []):
+            if any(d.class_name == class_name for d in track.devices):
+                continue
+            browser = Live.Application.get_application().browser
+            item = self._browse(getattr(browser, root), path)
+            if item is None or not item.is_loadable:
+                self.log_message("Harmony: %s isn't available here; skipping it" % "/".join(path))
+                continue
+            self.song().view.selected_track = track
+            self.song().view.select_device(list(track.devices)[-1])
+            browser.load_item(item)
+            device = next((d for d in track.devices if d.class_name == class_name), None)
+            for param in (device.parameters if device else []):
+                if param.name in settings:
+                    param.value = param.min + settings[param.name] * (param.max - param.min)
+            self.log_message("Harmony: loaded %s onto %s%s" % (path[-1], track.name, "" if device else " (settings not applied)"))
+            return True
+        return False
 
     def _browse(self, item, path):
         for name in path:

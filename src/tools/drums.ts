@@ -1,5 +1,5 @@
 // Drum patterns for the loop set, all on Core Library kits:
-//   KICKS        slot A, 909 Core Kit. Kick only, nothing else.
+//   KICKS        slot A, 909 Core Kit. Four on the floor at full velocity, kick only.
 //   HATS_SNARES  slot B, 909 Core Kit. Hats, snares, claps, rim and ride; no kick.
 //   PERCUSSION   slot C, Percussion Core Kit. Hand percussion; no kick, snare or hats.
 //
@@ -19,19 +19,23 @@ type PercVoice = keyof typeof PERC_PADS;
 const VELOCITY: Record<string, number> = { X: 127, x: 100, o: 60 };
 
 const FOUR = "x...x...x...x...";
+// Slot A is the floor, and nothing on it is whimpy: every hit is full velocity, all four beats of
+// every bar, mostly with both 909 kicks layered for weight. Variations only add hits (pickups,
+// doubles, rolls) on top. The Harmony control surface puts Drum Buss after the kit for punch.
+const FLOOR = "X...X...X...X...";
 export const KICKS: [string, Partial<Record<Voice, string>>][] = [
-  ["Four on the Floor", { kick: FOUR }],
-  ["Hard 909", { kick909: "X...X...X...X..." }],
-  ["Ghost Kick", { kick: "x...x...x...x..o" + "x...x...x..ox..." }],
-  ["Broken Kick", { kick: "x..x..x...x..x.." }],
-  ["Double Tap", { kick: "x...x...x...x.x." }],
-  ["Pickup", { kick: "x...x...x..xx..." }],
-  ["Half Time Kick", { kick: "x.......x......." }],
-  ["Pre Kick", { kick909: "X...X...X...X..x" }],
-  ["Garage Skip", { kick: "x..x..x...x....." }],
-  ["Two Step", { kick: "x.........x....." + "x.........x..x.." }],
-  ["Rolling Fill", { kick: FOUR + "x...x...x.x.xxxx" }],
-  ["Stomp", { kick909: "X...x...X...x..." , kick: "..........o....." }],
+  ["Floor", { kick: FLOOR, kick909: FLOOR }],
+  ["Hard 909", { kick909: FLOOR }],
+  ["Tuned 909", { kick: FLOOR }],
+  ["Pickup", { kick: "X...X...X...X..X", kick909: FLOOR }],
+  ["Double Four", { kick: "X...X...X...X.X.", kick909: FLOOR }],
+  ["Gallop Out", { kick: "X...X...X...X.XX", kick909: FLOOR }],
+  ["Eighth Pound", { kick909: FLOOR, kick: "X.X.X.X.X.X.X.X." }],
+  ["Push", { kick: "X...X...X..XX...", kick909: FLOOR }],
+  ["Swing Thump", { kick: "X...X..XX...X..X", kick909: FLOOR }],
+  ["Roll In", { kick: FLOOR + "X...X...X.X.XXXX", kick909: FLOOR + FLOOR }],
+  ["Big Room", { kick: FLOOR + "X...X...X...XXXX", kick909: FLOOR + FLOOR }],
+  ["Stomp", { kick: FLOOR + "X...X...X.X.X.X.", kick909: FLOOR + FLOOR }],
 ];
 
 export const HATS_SNARES: [string, Partial<Record<Voice, string>>][] = [
