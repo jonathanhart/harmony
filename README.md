@@ -156,6 +156,15 @@ In our test set, waveform-locked kicks measured within 0.13 ms of the reference.
 
 The generator starts from the default set inside `/Applications/Ableton Live 10 Standard.app`. If your Live edition or path differs, change `LIVE_DEFAULT` in `src/tools/make-set.ts`.
 
+## Cards and boards
+
+Every DropMix card hides a passive NXP ICODE chip and its antenna, laminated into something that looks and feels like a playing card. Paragon-ID printed and encoded them at up to 15,000 an hour, in the millions. That's the idea worth taking from DropMix: **a smart card can be made like a playing card.** A chipped deck is printing, not exotic hardware.
+
+DropMix itself is discontinued, so its boards and cards are finite. Its cards also use a non-standard radio protocol, so they can't be copied onto blank NFC tags. What that means for you:
+
+- **Look after your cards.** Use sleeves, put the labels inside the sleeves, and keep a few spares. Any DropMix card can replace a dead one, mapped in seconds. See [docs/CARDS.md](docs/CARDS.md).
+- **Harmony doesn't need DropMix forever.** Everything after the board only sees card numbers. A DIY board made of five cheap NFC readers and a microcontroller, reading NTAG stickers on cards you print yourself, plays the same decks and sounds. The plan is in [docs/DIY-BOARD.md](docs/DIY-BOARD.md).
+
 ## MIDI reference
 
 Everything goes out on the virtual port **DropMix**. Slots are numbered 0–4 from the left.
