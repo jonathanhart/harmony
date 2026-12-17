@@ -14,8 +14,10 @@
 # Two modes:
 #   live     a card with a mapping plays its mapped clip, on its mapped track, whichever slot it
 #            lands in. A card without one falls back to CLIP_CHOICE below.
-#   mapping  click a clip in Live, then drop a card: that card is now mapped to that clip (and it
-#            plays, so you hear it). Click an empty clip slot and drop a card to clear its mapping.
+#   mapping  drop a card and it is mapped to the highlighted clip (which plays, so you hear it).
+#            Mapping mode starts on A1 and moves the highlight to the next label after every
+#            card (A1, A2 ... E10), so a deck sorted by label maps by dropping cards in order.
+#            Click any clip to jump there. Click an empty clip slot and drop a card to unmap it.
 #            Mappings are stored in the Live set itself (save the set to keep them), and every
 #            change is also written to MAPPINGS_FILE. A set that opens with no mappings of its
 #            own picks them up from that file, so a lost or rebuilt set keeps your deck.
@@ -128,7 +130,10 @@ class Harmony(ControlSurface):
             if self._mapping_mode == was:
                 return
             if self._mapping_mode:
-                self.show_message("Harmony: MAPPING MODE. Click a clip, then drop a card on the board.")
+                order = self._label_order()
+                if order:
+                    self._highlight(*order[0])
+                self.show_message("Harmony: MAPPING MODE. Drop the %s card." % (self._label(*order[0]) if order else "first"))
             else:
                 self.show_message("Harmony: live mode. %d cards mapped. Save the set to keep them." % len(self._mappings))
             self.log_message("Harmony: mapping mode %s" % ("on" if self._mapping_mode else "off"))
@@ -290,6 +295,31 @@ class Harmony(ControlSurface):
         self.show_message("Harmony: card %d = %s  %s.  Write %s on it." % (card, self._label(t, c), clip_slot.clip.name, self._label(t, c)))
         self.log_message("Harmony: card %d mapped to %s (%s / %s)" % (card, self._label(t, c), track.name, clip_slot.clip.name))
         self._fire(slot, t, c)  # play it, so you hear what you just mapped
+        # Move on to the next label, so a sorted deck maps by dropping cards in order.
+        order = self._label_order()
+        if (t, c) in order:
+            i = order.index((t, c))
+            if i + 1 < len(order):
+                self._highlight(*order[i + 1])
+                self.show_message("Harmony: card %d = %s  %s.  Next: %s" % (card, self._label(t, c), clip_slot.clip.name, self._label(*order[i + 1])))
+            else:
+                self.show_message("Harmony: card %d = %s  %s.  That's every clip. Press m, then save." % (card, self._label(t, c), clip_slot.clip.name))
+
+    def _label_order(self):
+        """Every clip as (track, row), in label order: slot by slot, then down the rows."""
+        tracks = list(self.song().tracks)
+        order = []
+        for slot in range(SLOTS):
+            order += [(t, c) for c, t in sorted((c, t) for t in self._slot_tracks(slot)
+                                                for c in range(len(tracks[t].clip_slots)) if tracks[t].clip_slots[c].has_clip)]
+        return order
+
+    def _highlight(self, t, c):
+        view = self.song().view
+        track = list(self.song().tracks)[t]
+        view.selected_track = track
+        view.selected_scene = list(self.song().scenes)[c]
+        view.highlighted_clip_slot = track.clip_slots[c]
 
     def _fire(self, slot, t, c):
         tracks = list(self.song().tracks)

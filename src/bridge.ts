@@ -180,7 +180,7 @@ if (process.stdin.isTTY) {
       mapping = !mapping;
       sendMode();
       log(mapping
-        ? "MAPPING MODE: click a clip in Live, then drop a card to map it (empty clip slot = unmap). Press m to finish."
+        ? "MAPPING MODE: drop cards in label order (A1, A2 ... E10); Live highlights the next clip each time. Click a clip to jump; empty clip slot = unmap. Press m to finish."
         : "live mode. Save the Live set to keep your mappings.");
     }
   });
