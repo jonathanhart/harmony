@@ -1,14 +1,15 @@
-// Drum patterns for the loop set, one per card row:
-//   KICK_HATS   slot A, on the Core Library's 909 Core Kit. Kick only, or kick with closed hats,
-//               open hats or ride; no snares, claps or percussion.
-//   PERCUSSION  slot B in the starter pack, on the Core Library's Percussion Core Kit. Hand
-//               percussion that sits on top of the kick; no kick, snare or hats.
+// Drum patterns for the loop set, all on Core Library kits:
+//   KICKS        slot A, 909 Core Kit. Kick only, nothing else.
+//   HATS_SNARES  slot B, 909 Core Kit. Hats, snares, claps, rim and ride; no kick.
+//   PERCUSSION   slot C, Percussion Core Kit. Hand percussion; no kick, snare or hats.
 //
 // One string per voice, one character per 16th, 16 or 32 long:
 //   X accent   x hit   o ghost   . rest
 import type { Line, Note } from "./keyed";
 
-export const PADS = { kick: 36, closed: 42, open: 46, ride: 51 } as const;
+// 909 Core Kit pads. It has two kick samples: a tuned one (36) and the plain 909 (41).
+export const PADS = { kick: 36, kick909: 41, rim: 37, snare: 38, clap: 39, closed: 42, open: 46, ride: 51 } as const;
+export const KICK_PADS = [PADS.kick, PADS.kick909];
 type Voice = keyof typeof PADS;
 export const PERC_PADS = {
   congaLow: 36, clave: 37, congaHigh: 38, cowbell: 39, congaMute: 40, shaker: 41, cabasa: 42,
@@ -18,23 +19,18 @@ type PercVoice = keyof typeof PERC_PADS;
 const VELOCITY: Record<string, number> = { X: 127, x: 100, o: 60 };
 
 const FOUR = "x...x...x...x...";
-export const KICK_HATS: [string, Partial<Record<Voice, string>>][] = [
+export const KICKS: [string, Partial<Record<Voice, string>>][] = [
   ["Four on the Floor", { kick: FOUR }],
-  ["Offbeat Open Hat", { kick: FOUR, open: "..x...x...x...x." }],
-  ["Sixteenth Hats", { kick: FOUR, closed: "oxoxoxoxoxoxoxox" }],
-  ["Eighth Hats", { kick: FOUR, closed: "x.x.x.x.x.x.x.x." }],
-  ["Techno Tick", { kick: FOUR, closed: "..x...x...x...x.", open: "......x.......x." }],
-  ["House Shuffle", { kick: FOUR, closed: "x.xx..x.x.xx..x.", open: "..x...x...x...x." }],
-  ["Ride Out", { kick: FOUR, ride: "x.x.x.x.x.x.x.x." }],
-  ["Kick Only Double", { kick: "x...x...x...x.x." }],
-  ["Broken Kick", { kick: "x..x..x...x..x..", closed: "..x...x...x...x." }],
-  ["Half Time", { kick: "x.......x.......", closed: "x.x.x.x.x.x.x.x.", open: "..............x." }],
-  ["Gallop Hats", { kick: FOUR, closed: ".xx..xx..xx..xx." }],
-  ["Minimal", { kick: FOUR, closed: "....x.......x..." }],
+  ["Hard 909", { kick909: "X...X...X...X..." }],
   ["Ghost Kick", { kick: "x...x...x...x..o" + "x...x...x..ox..." }],
-  ["Fill Roll", { kick: FOUR + "x...x...x.x.xxxx", closed: "..x...x...x...x." + "..x...x........." }],
-  ["Open and Ride", { kick: FOUR, open: "..x...x...x...x.", ride: "x.x.x.x.x.x.x.x." }],
-  ["Driving Sixteenths", { kick: FOUR, closed: "xoooxoooxoooxooo", open: "..x...x...x...x." }],
+  ["Broken Kick", { kick: "x..x..x...x..x.." }],
+];
+
+export const HATS_SNARES: [string, Partial<Record<Voice, string>>][] = [
+  ["Offbeat Hat and Clap", { open: "..x...x...x...x.", clap: "....x.......x..." }],
+  ["Sixteenths and Snare", { closed: "oxoxoxoxoxoxoxox", snare: "....x.......x..." }],
+  ["Shuffle and Rim", { closed: "x.xx..x.x.xx..x.", open: "..x...x...x...x.", rim: "...x.....x....x." }],
+  ["Ride and Clap Roll", { ride: "x.x.x.x.x.x.x.x." + "x.x.x.x.x.x.x.x.", clap: "....x.......x..." + "....x.......x.xx" }],
 ];
 
 export const PERCUSSION: [string, Partial<Record<PercVoice, string>>][] = [
@@ -73,5 +69,6 @@ export function drumLine<V extends string>(name: string, voices: Partial<Record<
   return { name, beats: steps / 4, notes };
 }
 
-export const DRUM_LINES = KICK_HATS.map(([n, v]) => drumLine(n, v, PADS));
+export const KICK_LINES = KICKS.map(([n, v]) => drumLine(n, v, PADS));
+export const HAT_LINES = HATS_SNARES.map(([n, v]) => drumLine(n, v, PADS));
 export const PERCUSSION_LINES = PERCUSSION.map(([n, v]) => drumLine(n, v, PERC_PADS));

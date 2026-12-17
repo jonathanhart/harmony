@@ -1,8 +1,10 @@
 // Print a label sheet for a Live set: every clip with the label to write on a card's tape.
 // Usage: bun run src/tools/labels.ts <set.als> [out.html]
 //
-// A label is the track letter plus the row number from 1, so "A5" is track 1, row 5: the same
-// label the Harmony control surface shows when you map a card in mapping mode. The sheet is read
+// A label is the board slot's letter plus the row number from 1, so "A5" is slot 1, row 5: the
+// same label the Harmony control surface shows. Tracks named with a leading slot number ("5 Acid",
+// "5 Keys") share their slot's column; a set without numbered names gets one column per track.
+// The sheet is read
 // from the saved set itself, so it matches whatever is in it now.
 import { basename, dirname, join } from "node:path";
 
@@ -17,7 +19,7 @@ const unescape = (s: string) =>
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 interface Column { letter: string; name: string; clips: (string | null)[] }
-const columns: Column[] = [];
+const tracks: { slot: number | null; name: string; clips: (string | null)[] }[] = [];
 for (const m of tracksXml.matchAll(/<(MidiTrack|AudioTrack) Id="\d+">([\s\S]*?)<\/\1>/g)) {
   const body = m[2]!;
   const name = unescape(body.match(/<UserName Value="([^"]*)"/)?.[1] || body.match(/<EffectiveName Value="([^"]*)"/)?.[1] || "");
@@ -27,12 +29,25 @@ for (const m of tracksXml.matchAll(/<(MidiTrack|AudioTrack) Id="\d+">([\s\S]*?)<
     const clip = c[1]!.match(/<(?:MidiClip|AudioClip) [^>]*>[\s\S]*?<Name Value="([^"]*)"/);
     return clip ? unescape(clip[1]!) : null;
   });
-  columns.push({ letter: String.fromCharCode(65 + columns.length), name, clips });
+  const lead = name.split(" ", 1)[0]!;
+  tracks.push({ slot: /^\d+$/.test(lead) ? Number(lead) : null, name, clips });
+}
+// Group tracks into their slots' columns, keeping the order they appear in.
+const columns: Column[] = [];
+for (const [i, t] of tracks.entries()) {
+  const slot = t.slot ?? i + 1;
+  const letter = String.fromCharCode(64 + slot);
+  let col = columns.find((c) => c.letter === letter);
+  if (!col) columns.push((col = { letter, name: t.name, clips: [] }));
+  else col.name += ` + ${t.name.replace(/^\d+ /, "")}`;
+  t.clips.forEach((clip, r) => {
+    if (clip) col!.clips[r] = col!.clips[r] ?? (t.slot && tracks.filter((x) => x.slot === t.slot).length > 1 ? `${clip} · ${t.name.replace(/^\d+ /, "")}` : clip);
+  });
 }
 const rows = Math.max(0, ...columns.map((c) => c.clips.length));
 
 const cell = (col: Column, r: number) => {
-  const clip = col.clips[r];
+  const clip = col.clips[r] ?? null;
   return clip
     ? `<td><b>${col.letter}${r + 1}</b><span>${esc(clip)}</span></td>`
     : `<td class="empty"></td>`;
@@ -63,4 +78,4 @@ ${Array.from({ length: rows }, (_, r) => `<tr>${columns.map((c) => cell(c, r)).j
 </body></html>
 `;
 await Bun.write(out, html);
-console.log(`wrote ${out}: ${columns.length} tracks, ${columns.reduce((n, c) => n + c.clips.filter(Boolean).length, 0)} clips`);
+console.log(`wrote ${out}: ${columns.length} slots, ${columns.reduce((n, c) => n + c.clips.filter(Boolean).length, 0)} clips`);

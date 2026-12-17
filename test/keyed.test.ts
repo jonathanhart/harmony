@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { DRUM_LINES, PADS, PERC_PADS, PERCUSSION_LINES } from "../src/tools/drums";
-import { ACID_LINES, ACID_ROOT, C_MINOR, LOOP_LINES, parse, SUB_LINES, SUB_ROOT } from "../src/tools/keyed";
+import { HAT_LINES, KICK_LINES, KICK_PADS, PERC_PADS, PERCUSSION_LINES } from "../src/tools/drums";
+import { ACID_LINES, ACID_ROOT, C_MINOR, LEAD_LINES, LOOP_LINES, parse, SUB_LINES, SUB_ROOT } from "../src/tools/keyed";
 
-const KEYED = { sub: SUB_LINES, acid: ACID_LINES, loops: LOOP_LINES };
+const KEYED = { sub: SUB_LINES, acid: ACID_LINES, loops: LOOP_LINES, lead: LEAD_LINES };
+const DRUMS = [KICK_LINES, HAT_LINES, PERCUSSION_LINES];
 
 test("every keyed note is in C minor", () => {
   for (const lines of Object.values(KEYED)) {
@@ -11,7 +12,7 @@ test("every keyed note is in C minor", () => {
 });
 
 test("every line has notes and ends inside its loop", () => {
-  for (const lines of [...Object.values(KEYED), DRUM_LINES]) {
+  for (const lines of [...Object.values(KEYED), ...DRUMS]) {
     for (const l of lines) {
       expect(l.notes.length).toBeGreaterThan(0);
       for (const n of l.notes) expect(n.time + n.duration).toBeLessThanOrEqual(l.beats);
@@ -26,12 +27,12 @@ test("sub lines stay in the sub register", () => {
   }
 });
 
-test("slot A is kick and hats only, with a kick in every pattern", () => {
-  const allowed: number[] = Object.values(PADS);
-  for (const l of DRUM_LINES) {
-    for (const n of l.notes) expect(allowed).toContain(n.pitch);
-    expect(l.notes.some((n) => n.pitch === PADS.kick)).toBe(true);
-  }
+test("slot A is kicks and nothing else; slot B never kicks", () => {
+  expect(KICK_LINES.length).toBe(4);
+  expect(HAT_LINES.length).toBe(4);
+  const kicks: number[] = KICK_PADS;
+  for (const l of KICK_LINES) for (const n of l.notes) expect(kicks).toContain(n.pitch);
+  for (const l of HAT_LINES) for (const n of l.notes) expect(kicks).not.toContain(n.pitch);
 });
 
 test("starter percussion uses only the Percussion Core Kit's hand percussion", () => {

@@ -6,6 +6,11 @@
 #   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized)
 #   ch 1 note 60    on   -> big button: toggle transport
 #   ch 1 note 62    on   -> mapping mode on (velocity >= 64) or off (the bridge's "m" key)
+# A track whose name starts with a slot number ("5 Acid", "5 Keys") belongs to that board slot,
+# and a slot can own several tracks; their clips are one list, read down the rows. A set without
+# numbered names maps slot s to track s. Labels are the slot's letter plus the row from 1, so
+# "E3" is slot 5, row 3, on whichever of slot 5's tracks holds it.
+#
 # Two modes:
 #   live     a card with a mapping plays its mapped clip, on its mapped track, whichever slot it
 #            lands in. A card without one falls back to CLIP_CHOICE below.
@@ -42,9 +47,6 @@ MODE_NOTE = 62
 MAPPINGS_KEY = "harmony_card_mappings"  # Song.set_data key: {"card": [track, scene]}
 
 
-def label(t, c):
-    """What goes on the card's tape: track letter + row number from 1. Track 1, row 5 is "A5"."""
-    return "%s%d" % (chr(ord("A") + t) if t < 26 else "T%d-" % (t + 1), c + 1)
 NOTE_ON, NOTE_OFF = 0x90, 0x80
 
 # Clip state back to the bridge (src/pulse.ts): ch 16 CC 20+s.
@@ -64,10 +66,14 @@ KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 # every Live edition.
 PRESETS = {
     "Kicks": ("drums", ["909 Core Kit"]),
-    "Percussion": ("drums", ["Percussion Core Kit"]),  # MIDI percussion (the starter pack)
-    "Loops": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
+    "Hats": ("drums", ["909 Core Kit"]),
+    "Percussion": ("drums", ["Percussion Core Kit"]),
+    "Bass": ("instruments", ["Simpler", "Bass", "Sub808Bass"]),
     "Sub": ("instruments", ["Simpler", "Bass", "Sub808Bass"]),
     "Acid": ("instruments", ["Simpler", "Bass", "Muugy"]),
+    "Keys": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
+    "Loops": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
+    "Lead": ("instruments", ["Simpler", "Synth Lead", "Soover"]),
 }
 PRESET_LOAD_TRIES = 30  # one per ~2 s, while Live's browser finishes indexing
 
@@ -215,16 +221,14 @@ class Harmony(ControlSurface):
 
     def _clip_state(self, slot):
         t = self._slot_track[slot]
-        track = self._track(slot if t is None else t)
-        if track is None:
-            return STOPPED
-        if track.fired_slot_index >= 0:
-            return QUEUED
-        return PLAYING if track.playing_slot_index >= 0 else STOPPED
-
-    def _track(self, slot):
-        tracks = self.song().tracks
-        return tracks[slot] if slot < len(tracks) else None
+        tracks = list(self.song().tracks)
+        candidates = [t] if t is not None else self._slot_tracks(slot)
+        states = [STOPPED]
+        for i in candidates:
+            if i < len(tracks):
+                track = tracks[i]
+                states.append(QUEUED if track.fired_slot_index >= 0 else PLAYING if track.playing_slot_index >= 0 else STOPPED)
+        return QUEUED if QUEUED in states else max(states)
 
     def _load_mappings(self):
         try:
@@ -258,8 +262,8 @@ class Harmony(ControlSurface):
         c = list(track.clip_slots).index(clip_slot)
         self._mappings[str(card)] = [t, c]
         self._save_mappings()
-        self.show_message("Harmony: card %d = %s  %s.  Write %s on it." % (card, label(t, c), clip_slot.clip.name, label(t, c)))
-        self.log_message("Harmony: card %d mapped to %s (%s / %s)" % (card, label(t, c), track.name, clip_slot.clip.name))
+        self.show_message("Harmony: card %d = %s  %s.  Write %s on it." % (card, self._label(t, c), clip_slot.clip.name, self._label(t, c)))
+        self.log_message("Harmony: card %d mapped to %s (%s / %s)" % (card, self._label(t, c), track.name, clip_slot.clip.name))
         self._fire(slot, t, c)  # play it, so you hear what you just mapped
 
     def _fire(self, slot, t, c):
@@ -273,8 +277,8 @@ class Harmony(ControlSurface):
         song = self.song()
         if not song.is_playing:
             song.is_playing = True
-        self.show_message("Harmony: %s  %s" % (label(t, c), clip_slot.clip.name))
-        self.log_message("Harmony: slot %d launch %s '%s' at beat %.3f" % (slot, label(t, c), clip_slot.clip.name, song.current_song_time))
+        self.show_message("Harmony: %s  %s" % (self._label(t, c), clip_slot.clip.name))
+        self.log_message("Harmony: slot %d launch %s '%s' at beat %.3f" % (slot, self._label(t, c), clip_slot.clip.name, song.current_song_time))
         return True
 
     def _launch(self, slot):
@@ -283,38 +287,35 @@ class Harmony(ControlSurface):
         mapped = self._mappings.get(str(self._cards[slot]))
         if mapped and self._fire(slot, mapped[0], mapped[1]):
             return
-        track = self._track(slot)
-        if track is None:
+        tracks = list(self.song().tracks)
+        clips = sorted((c, t) for t in self._slot_tracks(slot)
+                       for c in range(len(tracks[t].clip_slots)) if tracks[t].clip_slots[c].has_clip)
+        if not clips:
+            self.log_message("Harmony: slot %d has no clip" % slot)
             return
-        self._slot_track[slot] = slot
-        slots = list(track.clip_slots)
-        filled = [i for i in range(len(slots)) if slots[i].has_clip]
-        card = self._cards[slot]
-        if CLIP_CHOICE == "advance" and filled:
-            n = self._next_clip[slot] % len(filled)
+        if CLIP_CHOICE == "advance":
+            n = self._next_clip[slot] % len(clips)
             self._next_clip[slot] = n + 1
-            order = [filled[n]]
-            self.show_message("Harmony: %s  %s (%d of %d)" % (label(slot, filled[n]), slots[filled[n]].clip.name, n + 1, len(filled)))
-        elif card is not None and filled:
-            # Card N plays the track's Nth clip, wrapping round when the track has fewer.
-            order = [filled[card % len(filled)]]
         else:
-            # No card number yet: prefer the clip in the selected scene, then the track's first clip.
-            scenes = list(self.song().scenes)
-            selected = scenes.index(self.song().view.selected_scene)
-            order = [selected] + [i for i in range(len(slots)) if i != selected]
-        for i in order:
-            if slots[i].has_clip:
-                song = self.song()
-                clip = slots[i].clip
-                self._watch(slot, clip)
-                slots[i].fire()
-                if not song.is_playing:
-                    song.is_playing = True
-                self.log_message("Harmony: slot %d launch '%s' at beat %.3f (quantization %s, playing %s)" % (
-                    slot, clip.name, song.current_song_time, song.clip_trigger_quantization, song.is_playing))
-                return
-        self.log_message("Harmony: slot %d has no clip" % slot)
+            # "card": card N plays the slot's Nth clip, wrapping round when it has fewer.
+            n = (self._cards[slot] or 0) % len(clips)
+        c, t = clips[n]
+        self._fire(slot, t, c)
+
+    def _slot_tracks(self, slot):
+        """Indices of the tracks a board slot plays: those named "<slot+1> ...", else track slot."""
+        tracks = list(self.song().tracks)
+        mine = [t for t, track in enumerate(tracks) if self._slot_of(track) == slot + 1]
+        return mine or ([slot] if slot < len(tracks) else [])
+
+    def _slot_of(self, track):
+        first = track.name.split(" ", 1)[0]
+        return int(first) if first.isdigit() else None
+
+    def _label(self, t, c):
+        """What goes on a card's tape: the slot's letter, then the row from 1. Slot 5 row 3 is "E3"."""
+        slot = self._slot_of(list(self.song().tracks)[t]) or t + 1
+        return "%s%d" % (chr(ord("A") + slot - 1), c + 1)
 
     # TODO: the "_harmony_watched" marker doesn't stick on Live's clip objects, so a re-launched
     # clip gets a second listener and its start is logged twice. Harmless; track watched clips in a dict.
@@ -338,12 +339,12 @@ class Harmony(ControlSurface):
         # truth; only act (and log) when something is actually playing or queued.
         t = self._slot_track[slot]
         self._slot_track[slot] = None
-        if t is None:
-            t = slot
-        # Another occupied slot may have launched the same track (a mapped card); leave it playing.
-        if any(other == t for other in self._slot_track if other is not None):
-            return
-        track = self._track(t)
-        if track is not None and (track.playing_slot_index >= 0 or track.fired_slot_index >= 0):
-            track.stop_all_clips()
-            self.log_message("Harmony: slot %d stop track %d" % (slot, t))
+        tracks = list(self.song().tracks)
+        for i in ([t] if t is not None else self._slot_tracks(slot)):
+            # Another occupied slot may have launched this track (a mapped card); leave it playing.
+            if i >= len(tracks) or any(other == i for other in self._slot_track if other is not None):
+                continue
+            track = tracks[i]
+            if track.playing_slot_index >= 0 or track.fired_slot_index >= 0:
+                track.stop_all_clips()
+                self.log_message("Harmony: slot %d stop %s" % (slot, track.name))

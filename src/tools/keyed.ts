@@ -1,8 +1,9 @@
-// The in-key parts of the loop set: loops (C), sub bass (D) and acid (E), one per card row.
+// The in-key parts of the loop set: the bass (slot D) and the wildcard slot E's acid, keys and
+// lead lines.
 //
 // Every line is written as degrees of C natural minor, so any card can follow any other and
-// all three tracks agree. Each track plays through Scale (locked to C minor, so notes played by
-// hand land in key too) and then Pitch; Harmony keeps the three Pitch knobs together, so turning
+// all the tracks agree. Each track plays through Scale (locked to C minor, so notes played by
+// hand land in key too) and then Pitch; Harmony keeps every Pitch knob together, so turning
 // any one of them moves the whole set to another key.
 //
 // Pattern syntax: one token per 16th note, 16 per bar, bars separated by "|".
@@ -18,7 +19,7 @@ const GATE = 0.8; // fraction of a step a short note sounds
 export interface Note { time: number; duration: number; pitch: number; velocity: number }
 export interface Line { name: string; beats: number; notes: Note[] }
 
-// D: sub bass. Low, simple, no acid.
+// Slot D: sub basslines. Low, simple, no acid.
 export const SUB_ROOT = 36; // C1
 export const SUB: [string, string][] = [
   ["Offbeat House", ". . 1 . . . 1 . . . 1 . . . 1 ."],
@@ -39,7 +40,7 @@ export const SUB: [string, string][] = [
   ["Funk Sub", "1 . 1' 1 . 1 7, . 1 . 1' . 5, 6, 7, ."],
 ];
 
-// E: acid and fun overlays, an octave above the sub.
+// Acid lines, an octave above the sub.
 export const ACID_ROOT = 48; // C2
 export const ACID: [string, string][] = [
   ["Acid One", "!1 1 1' . 3 1 . !5, 1 . 1' 1 !7, . 1 3"],
@@ -57,7 +58,7 @@ export const ACID: [string, string][] = [
   ["Wiggle", "1 2 1 7, 1 2 3 2 1 2 1 7, 6, 7, 1 ."],
 ];
 
-// C: loopy stabs, chords and plucks, an octave above the acid.
+// Stabs, chords and plucks, an octave above the acid.
 export const LOOP_ROOT = 60; // C3
 export const LOOPS: [string, string][] = [
   ["Dub Chords", ". . 1+3+5 . . . 1+3+5 . . . 1+3+5 . . . 1+3+5 . | . . 6,+1+3 . . . 6,+1+3 . . . 7,+2+4 . . . 7,+2+4 ."],
@@ -99,6 +100,16 @@ export function parse(name: string, pattern: string, root: number): Line {
   return { name, beats: bars.length * 4, notes };
 }
 
+// Leads and bleeps, two octaves above the acid.
+export const LEAD_ROOT = 72; // C4
+export const LEAD: [string, string][] = [
+  ["Bleep Call", ". . 5 . . . 5 . . 3 . . 1 . . . | . . 5 . . . 5 . . 7 . . 1' . . ."],
+  ["Minor Arp", "1 3 5 1' 5 3 1 3 5 1' 3' 1' 5 3 1 5,"],
+  ["Space Hook", "1' - - 7 5 - - - 3 - 4 - 5 - - - | 1' - - 7 5 - - - 7 - - - 5 - - -"],
+  ["Echo Steps", "5 . . 5 . . 5 . 4 . . 4 . . 3 . | 1 . . 1 . . 3 . 4 . 5 . 7 - - -"],
+];
+
 export const SUB_LINES = SUB.map(([n, p]) => parse(n, p, SUB_ROOT));
 export const ACID_LINES = ACID.map(([n, p]) => parse(n, p, ACID_ROOT));
 export const LOOP_LINES = LOOPS.map(([n, p]) => parse(n, p, LOOP_ROOT));
+export const LEAD_LINES = LEAD.map(([n, p]) => parse(n, p, LEAD_ROOT));
