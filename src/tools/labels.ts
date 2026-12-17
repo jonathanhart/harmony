@@ -4,8 +4,7 @@
 // A label is the board slot's letter plus the row number from 1, so "A5" is slot 1, row 5: the
 // same label the Harmony control surface shows. Tracks named with a leading slot number ("5 Acid",
 // "5 Keys") share their slot's column; a set without numbered names gets one column per track.
-// The sheet is read
-// from the saved set itself, so it matches whatever is in it now.
+// The sheet is read from the saved set itself, so it matches whatever is in it now.
 import { basename, dirname, join } from "node:path";
 
 const [alsPath, outArg] = process.argv.slice(2);

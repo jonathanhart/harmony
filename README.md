@@ -99,19 +99,21 @@ In live mode, a mapped card plays its clip on its track, whichever slot it lands
 
 ### The starter pack
 
-`live/Harmony Starter Pack/Harmony Starter.als` is a ready-to-play set: five channels and 73 loops at 124 BPM in A minor, one channel per board slot. Built on Live 10.1 Standard.
+`live/Harmony Starter Pack/Harmony Starter.als` is a ready-to-play set at 124 BPM in A minor: 28 loops, one per card in a typical deck, across the five board slots. Built on Live 10.1 Standard.
 
-| Slot | Channel | What's on it | Sound |
+| Slot | Track | What's on it | Sound |
 |---|---|---|---|
-| 1 | Kicks | Kick only, or kick with hats or ride. Four on the floor, offbeat open hat, shuffles, half time, fills | 909 Core Kit |
-| 2 | Percussion | Hand percussion on top: congas, bongos, clave, cowbell, shakers, tambourine, triangle | Percussion Core Kit |
-| 3 | Loops | Stabs, chords and plucks: dub chords, Detroit stabs, chord pump, pad wash, organ skank | Analog Stab |
-| 4 | Sub | Sub basslines: offbeat house, rolling sub, long holds, dub steps, steppers | Sub808Bass |
-| 5 | Acid | Acid and fun overlays: squelchy lines, arps, bleeps, riffs | Muugy |
+| A | 1 Kicks | 4 kicks: four on the floor, hard 909, ghost kick, broken | 909 Core Kit |
+| B | 2 Hats | 4 grooves of hats, snares, claps, rim and ride | 909 Core Kit |
+| C | 3 Percussion | 4 hand-percussion grooves: congas, shaker and clave, bongos and tambourine, Latin house | Percussion Core Kit |
+| D | 4 Bass | 8 sub basslines: offbeat house, rolling, pulse, garage, deep walk, long hold, stepper, syncopated | Sub808Bass |
+| E | 5 Acid, 5 Keys, 5 Lead | The wildcard: 8 clips that take turns across three synths, acid, chord stabs and leads | Muugy, Analog Stab, Soover |
+
+A slot can own several tracks: any track whose name starts with the slot's number belongs to it, and the slot's clips are read down the rows across all of them. That's how slot E mixes three synths. Print the label sheet beside the set (`Harmony Starter labels.html`), or make one for any set with `bun run labels <set.als>`.
 
 **Nothing to clear.** Every loop is a MIDI pattern written for this project (GPL like the rest of the code), and the set contains no audio at all. The sounds are presets from the Core Library that comes with every copy of Live 10. When the set opens, the Harmony control surface loads each channel's preset through Live's browser, so install the control surface first (step 3) and give it a few seconds. Save the set afterwards to keep the instruments in it.
 
-**Everything stays in key.** Slots 3 to 5 are written in C minor and play through Live's Scale device (C minor) and then Pitch. Turn any one of their Pitch knobs and Harmony moves the other two with it; the status bar shows the key, e.g. "Harmony: key D minor". Anything you play into those tracks by hand is pulled into the scale too.
+**Everything stays in key.** Slot D and slot E are written in C minor and play through Live's Scale device (C minor) and then Pitch. Turn any one of their Pitch knobs and Harmony moves the rest with it; the status bar shows the key, e.g. "Harmony: key D minor". Anything you play into those tracks by hand is pulled into the scale too.
 
 **Make your own.** The patterns live in `src/tools/drums.ts` and `src/tools/keyed.ts`, one readable line each. Rebuild with `bun run starter [out-dir] [tempo] [key]`, for example `bun run starter "live/My Set" 128 D`. `bun run loops` builds the same set with slot 2 as audio percussion loops from your own Core Library; that one stays on your machine.
 
