@@ -233,9 +233,10 @@ for (const [i, slot] of SLOTS.entries()) {
 const returns = set.slice(tracksOpen, tracksClose).match(/\t*<ReturnTrack Id="\d+">[\s\S]*?<\/ReturnTrack>\n/g) ?? [];
 set = set.slice(0, tracksOpen) + "\n" + trackXml + returns.join("") + "\t\t" + set.slice(tracksClose);
 
-// One scene per card number.
+// One scene per row, numbered from 1 so the label on a card reads straight off the grid:
+// "A5" is track 1, row 5.
 const scene = (r: number) =>
-  `<Scene Id="${r}" Value="Card ${r}"><Annotation Value="" /><ColorIndex Value="0" /><LomId Value="0" /><ClipSlotsListWrapper LomId="0" /></Scene>`;
+  `<Scene Id="${r}" Value="${r + 1}"><Annotation Value="" /><ColorIndex Value="0" /><LomId Value="0" /><ClipSlotsListWrapper LomId="0" /></Scene>`;
 set = set.replace(/<SceneNames>[\s\S]*?<\/SceneNames>/,
   `<SceneNames>${Array.from({ length: rows }, (_, r) => scene(r)).join("")}</SceneNames>`);
 

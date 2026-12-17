@@ -40,6 +40,11 @@ GATE_BASE = 36
 BUTTON_NOTE = 60
 MODE_NOTE = 62
 MAPPINGS_KEY = "harmony_card_mappings"  # Song.set_data key: {"card": [track, scene]}
+
+
+def label(t, c):
+    """What goes on the card's tape: track letter + row number from 1. Track 1, row 5 is "A5"."""
+    return "%s%d" % (chr(ord("A") + t) if t < 26 else "T%d-" % (t + 1), c + 1)
 NOTE_ON, NOTE_OFF = 0x90, 0x80
 
 # Clip state back to the bridge (src/pulse.ts): ch 16 CC 20+s.
@@ -253,8 +258,8 @@ class Harmony(ControlSurface):
         c = list(track.clip_slots).index(clip_slot)
         self._mappings[str(card)] = [t, c]
         self._save_mappings()
-        self.show_message("Harmony: card %d -> %s / %s" % (card, track.name, clip_slot.clip.name))
-        self.log_message("Harmony: card %d mapped to track %d clip %d (%s / %s)" % (card, t, c, track.name, clip_slot.clip.name))
+        self.show_message("Harmony: card %d = %s  %s.  Write %s on it." % (card, label(t, c), clip_slot.clip.name, label(t, c)))
+        self.log_message("Harmony: card %d mapped to %s (%s / %s)" % (card, label(t, c), track.name, clip_slot.clip.name))
         self._fire(slot, t, c)  # play it, so you hear what you just mapped
 
     def _fire(self, slot, t, c):
@@ -268,7 +273,8 @@ class Harmony(ControlSurface):
         song = self.song()
         if not song.is_playing:
             song.is_playing = True
-        self.log_message("Harmony: slot %d launch '%s' on track %d at beat %.3f" % (slot, clip_slot.clip.name, t, song.current_song_time))
+        self.show_message("Harmony: %s  %s" % (label(t, c), clip_slot.clip.name))
+        self.log_message("Harmony: slot %d launch %s '%s' at beat %.3f" % (slot, label(t, c), clip_slot.clip.name, song.current_song_time))
         return True
 
     def _launch(self, slot):
@@ -288,7 +294,7 @@ class Harmony(ControlSurface):
             n = self._next_clip[slot] % len(filled)
             self._next_clip[slot] = n + 1
             order = [filled[n]]
-            self.show_message("Harmony: %s -> %s (%d/%d)" % (track.name, slots[filled[n]].clip.name, n + 1, len(filled)))
+            self.show_message("Harmony: %s  %s (%d of %d)" % (label(slot, filled[n]), slots[filled[n]].clip.name, n + 1, len(filled)))
         elif card is not None and filled:
             # Card N plays the track's Nth clip, wrapping round when the track has fewer.
             order = [filled[card % len(filled)]]
