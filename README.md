@@ -87,15 +87,17 @@ Any card works in any slot. The board is the source of truth: a clip playing in 
 
 ### Map your cards
 
-Out of the box, any card steps through its slot's clips. To pin a card to one clip:
+**Every deck is different, so map yours card by card.** A mapping ties one physical card to one location, and no two decks share them. Don't copy someone else's `mappings.json` and expect it to match your cards. Your deck's mapping is in `mappings.json` (the card numbers come from `cards.json`).
 
-1. In the terminal running the bridge, press **m**. Live's status bar says "MAPPING MODE".
-2. Click a clip in Live, any track and any row.
-3. Drop a card on the board. That card is now mapped to that clip, and the clip plays so you hear it. Lift the card, click the next clip, drop the next card.
-4. To unmap a card, click an empty clip slot and drop the card.
-5. Press **m** again for live mode, then **save the Live set**. Mappings are stored inside the set.
+A location is a slot letter and a row: **A1** is slot 1 (Kicks), row 1, and **E12** is slot 5, row 12. Label each card with a strip of tape ("A1", "B2" …), sort the deck by label, then:
 
-In live mode, a mapped card plays its clip on its track, whichever slot it lands in. Cards you haven't mapped keep stepping through their slot's clips, so a half-mapped deck still plays.
+1. In the terminal running the bridge, press **m**. It says where mapping starts, e.g. "Next: A1". Live doesn't need to be open.
+2. Drop the cards in label order. Each one prints `MAPPED card 12 = A1. Next: A2` and is saved straight away.
+3. **Check every line against the tape as you go.** If the board can't read a card, nothing prints, and the next card takes its location. Every card after that ends up one off. Press **u** to undo the last card.
+4. To map a single card, type its location (`b3`) and press Enter, then drop it.
+5. Press **m** again to finish.
+
+In live mode, each drop prints `card 12 = A1`, and Live plays whatever clip sits at that location, whichever board slot the card lands in. An empty location shows "A1 is empty" in Live's status bar. Cards you haven't mapped step through their slot's clips instead.
 
 ### The starter pack
 
