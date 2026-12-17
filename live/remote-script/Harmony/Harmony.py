@@ -98,8 +98,8 @@ EFFECTS = {
     # envelope follower nudges it open on each note and closes fast (bubbly), accents a little more;
     # a gentle synced sweep; light grit.
     "Acid": [("audio_effects", ["Auto Filter"], "AutoFilter",
-              {"Frequency": ("~", 180), "Resonance": ("~", 70), "Env. Modulation": ("~", 35),
-               "Env. Attack": 0.02, "Env. Release": ("~", 50), "LFO Amount": 0.1, "LFO Sync": 1.0}),
+              {"Frequency": ("~", 110), "Resonance": ("~", 70), "Env. Modulation": ("~", 35),
+               "Env. Attack": 0.02, "Env. Release": ("~", 180), "LFO Amount": 0.1, "LFO Sync": 1.0}),
              ("audio_effects", ["Saturator"], "Saturator", {"Drive": ("~", 3)})],
 }
 # Instrument settings after loading. A number is a fraction of the knob's range; ("=", v) sets the raw
