@@ -16,7 +16,9 @@
 #            lands in. A card without one falls back to CLIP_CHOICE below.
 #   mapping  click a clip in Live, then drop a card: that card is now mapped to that clip (and it
 #            plays, so you hear it). Click an empty clip slot and drop a card to clear its mapping.
-#            Mappings are stored in the Live set itself, so save the set to keep them.
+#            Mappings are stored in the Live set itself (save the set to keep them), and every
+#            change is also written to MAPPINGS_FILE. A set that opens with no mappings of its
+#            own picks them up from that file, so a lost or rebuilt set keeps your deck.
 #
 # Without a mapping, which clip a placed card plays depends on CLIP_CHOICE:
 #   "advance"  each new card on a slot plays that track's next clip, wrapping back to the first
@@ -37,6 +39,9 @@
 # Select it in Live: Preferences > Link MIDI > Control Surface "Harmony", Input and Output "DropMix".
 from __future__ import absolute_import
 
+import json
+import os
+
 import Live
 from _Framework.ControlSurface import ControlSurface
 
@@ -45,6 +50,7 @@ GATE_BASE = 36
 BUTTON_NOTE = 60
 MODE_NOTE = 62
 MAPPINGS_KEY = "harmony_card_mappings"  # Song.set_data key: {"card": [track, scene]}
+MAPPINGS_FILE = os.path.join(os.path.expanduser("~"), "Music", "Ableton", "User Library", "Harmony Mappings.json")
 
 
 NOTE_ON, NOTE_OFF = 0x90, 0x80
@@ -233,16 +239,35 @@ class Harmony(ControlSurface):
     def _load_mappings(self):
         try:
             data = self.song().get_data(MAPPINGS_KEY, {})
-            return dict(data) if data else {}
+            if data:
+                self.log_message("Harmony: %d card mappings from the set" % len(data))
+                return dict(data)
         except Exception as e:
-            self.log_message("Harmony: no stored mappings (%s)" % e)
+            self.log_message("Harmony: couldn't read mappings from the set (%s)" % e)
+        try:
+            with open(MAPPINGS_FILE) as f:
+                data = json.load(f).get("mappings", {})
+            self.log_message("Harmony: %d card mappings from %s" % (len(data), MAPPINGS_FILE))
+            return dict((str(k), list(v)) for k, v in data.items())
+        except (IOError, ValueError) as e:
+            self.log_message("Harmony: no mappings file yet (%s)" % e)
             return {}
 
     def _save_mappings(self):
         try:
             self.song().set_data(MAPPINGS_KEY, self._mappings)
         except Exception as e:
-            self.log_message("Harmony: couldn't store mappings (%s)" % e)
+            self.log_message("Harmony: couldn't store mappings in the set (%s)" % e)
+        # The file backup: written whole to a temp file, then renamed over the old one.
+        try:
+            tmp = MAPPINGS_FILE + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"mappings": self._mappings,
+                           "labels": dict((k, self._label(v[0], v[1])) for k, v in self._mappings.items())},
+                          f, indent=1, sort_keys=True)
+            os.rename(tmp, MAPPINGS_FILE)
+        except Exception as e:
+            self.log_message("Harmony: couldn't write %s (%s)" % (MAPPINGS_FILE, e))
 
     def _map_card(self, slot):
         card = self._cards[slot]
