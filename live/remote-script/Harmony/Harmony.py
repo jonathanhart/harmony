@@ -14,10 +14,10 @@
 # Two modes:
 #   live     a card with a mapping plays its mapped clip, on its mapped track, whichever slot it
 #            lands in. A card without one falls back to CLIP_CHOICE below.
-#   mapping  drop a card and it is mapped to the highlighted clip (which plays, so you hear it).
-#            Mapping mode starts on A1 and moves the highlight to the next label after every
-#            card (A1, A2 ... E10), so a deck sorted by label maps by dropping cards in order.
-#            Click any clip to jump there. Click an empty clip slot and drop a card to unmap it.
+#   mapping  drop a card and it is mapped to the highlighted clip slot, empty or not (a clip
+#            there plays, so you hear it). Mapping mode starts on A1 and moves the highlight to
+#            the next label after every card (A1, A2 ... E12), so a deck sorted by label maps by
+#            dropping cards in order. Click any slot to jump there; dropping a card again remaps it.
 #            Mappings are stored in the Live set itself (save the set to keep them), and every
 #            change is also written to MAPPINGS_FILE. A set that opens with no mappings of its
 #            own picks them up from that file, so a lost or rebuilt set keeps your deck.
@@ -280,20 +280,18 @@ class Harmony(ControlSurface):
             self.show_message("Harmony: that card's number didn't arrive. Lift it and try again.")
             return
         clip_slot = self.song().view.highlighted_clip_slot
-        tracks, scenes = list(self.song().tracks), list(self.song().scenes)
-        if clip_slot is None or not clip_slot.has_clip:
-            if self._mappings.pop(str(card), None) is not None:
-                self._save_mappings()
-            self.show_message("Harmony: card %d unmapped" % card)
-            self.log_message("Harmony: card %d unmapped" % card)
+        tracks = list(self.song().tracks)
+        if clip_slot is None:
+            self.show_message("Harmony: click a clip slot first")
             return
         track = clip_slot.canonical_parent
         t = tracks.index(track)
         c = list(track.clip_slots).index(clip_slot)
         self._mappings[str(card)] = [t, c]
         self._save_mappings()
-        self.show_message("Harmony: card %d = %s  %s.  Write %s on it." % (card, self._label(t, c), clip_slot.clip.name, self._label(t, c)))
-        self.log_message("Harmony: card %d mapped to %s (%s / %s)" % (card, self._label(t, c), track.name, clip_slot.clip.name))
+        name = clip_slot.clip.name if clip_slot.has_clip else "(empty)"
+        self.show_message("Harmony: card %d = %s  %s.  Write %s on it." % (card, self._label(t, c), name, self._label(t, c)))
+        self.log_message("Harmony: card %d mapped to %s (%s / %s)" % (card, self._label(t, c), track.name, name))
         self._fire(slot, t, c)  # play it, so you hear what you just mapped
         # Move on to the next label, so a sorted deck maps by dropping cards in order.
         order = self._label_order()
@@ -301,17 +299,23 @@ class Harmony(ControlSurface):
             i = order.index((t, c))
             if i + 1 < len(order):
                 self._highlight(*order[i + 1])
-                self.show_message("Harmony: card %d = %s  %s.  Next: %s" % (card, self._label(t, c), clip_slot.clip.name, self._label(*order[i + 1])))
+                self.show_message("Harmony: card %d = %s  %s.  Next: %s" % (card, self._label(t, c), name, self._label(*order[i + 1])))
             else:
-                self.show_message("Harmony: card %d = %s  %s.  That's every clip. Press m, then save." % (card, self._label(t, c), clip_slot.clip.name))
+                self.show_message("Harmony: card %d = %s  %s.  That's the last one. Press m, then save." % (card, self._label(t, c), name))
 
     def _label_order(self):
-        """Every clip as (track, row), in label order: slot by slot, then down the rows."""
+        """Every mappable position as (track, row), in label order: slot by slot, down the rows.
+        A slot with one track offers every row, empty or not; a slot spread over several tracks
+        offers the rows where one of them has a clip."""
         tracks = list(self.song().tracks)
         order = []
         for slot in range(SLOTS):
-            order += [(t, c) for c, t in sorted((c, t) for t in self._slot_tracks(slot)
-                                                for c in range(len(tracks[t].clip_slots)) if tracks[t].clip_slots[c].has_clip)]
+            mine = self._slot_tracks(slot)
+            if len(mine) == 1:
+                order += [(mine[0], c) for c in range(len(tracks[mine[0]].clip_slots))]
+            else:
+                order += [(t, c) for c, t in sorted((c, t) for t in mine
+                                                    for c in range(len(tracks[t].clip_slots)) if tracks[t].clip_slots[c].has_clip)]
         return order
 
     def _highlight(self, t, c):

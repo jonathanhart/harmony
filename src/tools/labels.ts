@@ -17,7 +17,7 @@ const unescape = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-interface Column { letter: string; name: string; clips: (string | null)[] }
+interface Column { letter: string; name: string; clips: (string | null)[]; tracks: number; rows: number }
 const tracks: { slot: number | null; name: string; clips: (string | null)[] }[] = [];
 for (const m of tracksXml.matchAll(/<(MidiTrack|AudioTrack) Id="\d+">([\s\S]*?)<\/\1>/g)) {
   const body = m[2]!;
@@ -37,19 +37,21 @@ for (const [i, t] of tracks.entries()) {
   const slot = t.slot ?? i + 1;
   const letter = String.fromCharCode(64 + slot);
   let col = columns.find((c) => c.letter === letter);
-  if (!col) columns.push((col = { letter, name: t.name, clips: [] }));
+  if (!col) columns.push((col = { letter, name: t.name, clips: [], tracks: 0, rows: 0 }));
   else col.name += ` + ${t.name.replace(/^\d+ /, "")}`;
+  col.tracks++;
+  col.rows = Math.max(col.rows, t.clips.length);
   t.clips.forEach((clip, r) => {
     if (clip) col!.clips[r] = col!.clips[r] ?? (t.slot && tracks.filter((x) => x.slot === t.slot).length > 1 ? `${clip} · ${t.name.replace(/^\d+ /, "")}` : clip);
   });
 }
-const rows = Math.max(0, ...columns.map((c) => c.clips.length));
+const rows = Math.max(0, ...columns.map((c) => c.rows));
 
 const cell = (col: Column, r: number) => {
   const clip = col.clips[r] ?? null;
-  return clip
-    ? `<td><b>${col.letter}${r + 1}</b><span>${esc(clip)}</span></td>`
-    : `<td class="empty"></td>`;
+  // A one-track slot can map every row, filled or not; a slot spread over tracks maps its clips.
+  if (clip) return `<td><b>${col.letter}${r + 1}</b><span>${esc(clip)}</span></td>`;
+  return col.tracks === 1 && r < col.rows ? `<td><b>${col.letter}${r + 1}</b><span>empty</span></td>` : `<td class="empty"></td>`;
 };
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

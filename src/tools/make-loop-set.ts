@@ -1,5 +1,8 @@
 // Build a Live 10 loop set for DropMix: one or more tracks per board slot, one loop per row.
-// Usage: bun run src/tools/make-loop-set.ts [--starter] [out-dir] [tempo] [key]
+// Usage: bun run src/tools/make-loop-set.ts [--starter | --blank] [out-dir] [tempo] [key]
+//
+// --blank builds an empty deck instead: five audio tracks (Kicks, Hats, Percussion, Bass, Wildcard)
+// by 12 rows, A1 to E12, for mapping cards to positions first and dropping your own loops in after.
 //
 //   A  1 Kicks       4 kick patterns, 909 Core Kit                         (drums.ts)
 //   B  2 Hats        4 hat, snare and clap grooves, 909 Core Kit           (drums.ts)
@@ -30,8 +33,10 @@ const KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const args = process.argv.slice(2);
 const starter = args.includes("--starter");
-const [outArg, tempoArg, keyArg] = args.filter((a) => a !== "--starter");
-const outDir = outArg ?? (starter ? "live/Harmony Starter Pack" : "live/Harmony Loops Project");
+const blank = args.includes("--blank");
+const BLANK_ROWS = 12;
+const [outArg, tempoArg, keyArg] = args.filter((a) => !a.startsWith("--"));
+const outDir = outArg ?? (starter ? "live/Harmony Starter Pack" : blank ? "live/Harmony Deck Project" : "live/Harmony Loops Project");
 const tempo = Number(tempoArg ?? 124);
 const key = (keyArg ?? "A").toUpperCase();
 if (!KEYS.includes(key)) throw new Error(`key must be one of ${KEYS.join(" ")}`);
@@ -50,7 +55,7 @@ function pick(lines: Line[], names: string[]): Line[] {
 
 // A track: its board slot (1-5), its name (must match PRESETS in the Harmony control surface),
 // and its clips by row. Rows a track leaves empty belong to its slot's other tracks.
-interface Track { slot: number; name: string; colour: number; keyed: boolean; rows: (Line | undefined)[] }
+interface Track { slot: number; name: string; colour: number; keyed: boolean; rows: (Line | undefined)[]; audio?: boolean }
 const column = (lines: Line[]) => lines;
 /** Spread one slot's lines across several tracks, taking turns down the rows. */
 function interleave(...groups: Line[][]): (Line | undefined)[][] {
@@ -70,7 +75,9 @@ const [acid, keys, lead] = interleave(
   pick(LOOP_LINES, ["Dub Chords", "Detroit Stabs", "Chord Pump"]),
   pick(LEAD_LINES, ["Bleep Call", "Space Hook", "Minor Arp"]),
 );
-const TRACKS: Track[] = [
+const BLANK_TRACKS: Track[] = ["Kicks", "Hats", "Percussion", "Bass", "Wildcard"].map((name, i) => (
+  { slot: i + 1, name, colour: [1, 13, 5, 17, 25][i]!, keyed: false, rows: [], audio: true }));
+const TRACKS: Track[] = blank ? BLANK_TRACKS : [
   { slot: 1, name: "Kicks", colour: 1, keyed: false, rows: column(KICK_LINES) },
   { slot: 2, name: "Hats", colour: 13, keyed: false, rows: column(HAT_LINES) },
   { slot: 3, name: "Percussion", colour: 5, keyed: false, rows: pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House"]) },
@@ -134,7 +141,7 @@ const emptySlot = (i: number, clip = "") =>
 
 // ---- build the set ----------------------------------------------------------------
 await $`mkdir -p ${outDir}`;
-const rows = Math.max(...TRACKS.map((t) => t.rows.length));
+const rows = blank ? BLANK_ROWS : Math.max(...TRACKS.map((t) => t.rows.length));
 let set = new TextDecoder().decode(Bun.gunzipSync(await Bun.file(LIVE_DEFAULT).arrayBuffer()));
 let nextId = Number(set.match(/<NextPointeeId Value="(\d+)"/)![1]);
 const renumberTargets = (block: string) =>
@@ -143,6 +150,7 @@ const renumberTargets = (block: string) =>
 const tracksOpen = set.indexOf("<Tracks>") + "<Tracks>".length;
 const tracksClose = set.indexOf("</Tracks>");
 const midiTemplate = set.match(/\t*<MidiTrack Id="\d+">[\s\S]*?<\/MidiTrack>\n/)![0];
+const audioTemplate = set.match(/\t*<AudioTrack Id="\d+">[\s\S]*?<\/AudioTrack>\n/)![0];
 
 let trackXml = "";
 for (const [i, t] of TRACKS.entries()) {
@@ -150,8 +158,8 @@ for (const [i, t] of TRACKS.entries()) {
   // stays empty. Both need one entry per scene.
   let list = 0;
   const clipAt = (r: number) => (t.rows[r] ? midiClipXml(t.rows[r]!, t.colour) : "");
-  let block = midiTemplate
-    .replace(/<MidiTrack Id="\d+">/, `<MidiTrack Id="${100 + i}">`)
+  let block = (t.audio ? audioTemplate : midiTemplate)
+    .replace(/<(MidiTrack|AudioTrack) Id="\d+">/, `<$1 Id="${100 + i}">`)
     .replace(/<EffectiveName Value="[^"]*" \/>\s*<UserName Value="[^"]*" \/>/,
       `<EffectiveName Value="${t.slot} ${t.name}" />\n<UserName Value="${t.slot} ${t.name}" />`)
     .replace(/<ColorIndex Value="\d+" \/>/, `<ColorIndex Value="${t.colour}" />`)
@@ -179,7 +187,7 @@ const tempoTarget = set.match(/<Tempo>[\s\S]*?<AutomationTarget Id="(\d+)">/)![1
 set = set.replace(new RegExp(`(<PointeeId Value="${tempoTarget}" />[\\s\\S]*?<FloatEvent [^>]*Value=")[\\d.]+`), `$1${tempo}`);
 set = set.replace(/<NextPointeeId Value="\d+"/, `<NextPointeeId Value="${nextId}"`);
 
-const alsPath = join(outDir, starter ? "Harmony Starter.als" : "Harmony Loops.als");
+const alsPath = join(outDir, starter ? "Harmony Starter.als" : blank ? "Harmony Deck.als" : "Harmony Loops.als");
 await Bun.write(alsPath, Bun.gzipSync(new TextEncoder().encode(set)));
 for (const t of TRACKS) {
   const letter = String.fromCharCode(64 + t.slot);
