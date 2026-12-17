@@ -46,6 +46,7 @@ from __future__ import absolute_import
 
 import json
 import os
+import re
 
 import Live
 from _Framework.ControlSurface import ControlSurface
@@ -92,18 +93,19 @@ PRESETS = {
 # knob's range. Drum Buss makes slot A's kick hit the floor: drive, transients and low-end boom.
 EFFECTS = {
     "Kicks": [("audio_effects", ["Drum Buss"], "DrumBuss",
-               {"Drive": 0.35, "Crunch": 0.25, "Transients": 0.75, "Boom": 0.45, "Compressor": 1.0})],
+               {"Drive": 0.35, "Crunch": 0.25, "Transients": 0.75, "Boom Amt": 0.45, "Compressor On": 1.0})],
     # Acid: a low, resonant filter that accents kick open (envelope follower) and a slow synced
     # sweep, then grit.
     "Acid": [("audio_effects", ["Auto Filter"], "AutoFilter",
-              {"Frequency": 0.32, "Resonance": 0.8, "Env. Modulation": 0.8, "Env. Attack": 0.02,
-               "Env. Release": 0.18, "LFO Amount": 0.2, "LFO Sync": 1.0}),
-             ("audio_effects", ["Saturator"], "Saturator", {"Drive": 0.35})],
+              {"Frequency": ("~", 300), "Resonance": ("~", 75), "Env. Modulation": 0.8, "Env. Attack": 0.02,
+               "Env. Release": ("~", 120), "LFO Amount": 0.2, "LFO Sync": 1.0}),
+             ("audio_effects", ["Saturator"], "Saturator", {"Drive": ("~", 6)})],
 }
-# Instrument settings after loading, same fractions. The acid synth plays one voice and glides
-# between overlapping (slid) notes.
+# Instrument settings after loading. A number is a fraction of the knob's range; ("=", v) sets the raw
+# value; ("~", n) turns the knob until Live displays n in the knob's own units (ms, dB, Hz, %).
+# The acid synth glides only between overlapping (slid) notes: Glide Mode 2 is "Glide".
 INSTRUMENT_SETTINGS = {
-    "Acid": {"Voices": 0.0, "Glide": 1.0, "Glide Mode": 1.0, "Glide Time": 0.25},
+    "Acid": {"Glide Mode": ("=", 2), "Glide Time": ("~", 60)},
 }
 PRESET_LOAD_TRIES = 30  # one per ~2 s, while Live's browser finishes indexing
 
@@ -273,13 +275,41 @@ class Harmony(ControlSurface):
         if device is None or not settings:
             return
         params = list(device.parameters)
+        applied = []
         for param in params:
             if param.name in settings:
-                param.value = param.min + settings[param.name] * (param.max - param.min)
-        names = [p.name for p in params]
-        missing = [k for k in settings if k not in names]
-        self.log_message("Harmony: %s params: %s%s" % (device.class_name, ", ".join(names),
+                want = settings[param.name]
+                if isinstance(want, tuple) and want[0] == "~":
+                    value = self._seek(param, want[1])
+                elif isinstance(want, tuple):
+                    value = want[1]
+                else:
+                    value = param.min + want * (param.max - param.min)
+                param.value = max(param.min, min(param.max, value))
+                applied.append("%s=%s" % (param.name, param.str_for_value(param.value)))
+        missing = [k for k in settings if k not in [p.name for p in params]]
+        self.log_message("Harmony: %s set %s%s" % (device.class_name, ", ".join(applied),
                          ("  (no such params: %s)" % ", ".join(missing)) if missing else ""))
+
+    def _seek(self, param, target):
+        """The raw value at which Live displays target (e.g. 60 for "60.0 ms"), by bisection.
+        Knobs display a number that rises with the value, whatever curve sits between."""
+        def shown(v):
+            # Knobs change units as they turn ("950 Hz" then "1.20 kHz", "900 ms" then "1.20 s"),
+            # so read kHz and seconds back into Hz and ms.
+            m = re.search(r"(-?\d+(?:\.\d+)?)\s*(k?)(Hz|ms|s)?", param.str_for_value(v))
+            if not m:
+                return 0.0
+            n = float(m.group(1))
+            return n * (1000 if m.group(2) == "k" or m.group(3) == "s" else 1)
+        lo, hi = param.min, param.max
+        for _ in range(30):
+            mid = (lo + hi) / 2.0
+            if shown(mid) < target:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
 
     def _browse(self, item, path):
         for name in path:
