@@ -1,10 +1,13 @@
 # Harmony control surface for Ableton Live 10 (Python 2.7).
 #
 # Listens on the "DropMix" MIDI port written by the Harmony bridge (src/bridge.ts):
-#   ch 1 note 36+s  on   -> card placed in slot s: launch track s's clip (global launch quantization)
+#   ch 2+s note N   on   -> card number N is in slot s (sent just before the slot's gate note)
+#   ch 1 note 36+s  on   -> card placed in slot s: launch row N of track s (global launch quantization)
 #   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized)
 #   ch 1 note 60    on   -> big button: toggle transport
-# Card-specific notes (channels 2-6) are logged for now; per-card clip selection comes later.
+# Card N plays row N on whichever slot it lands in, wrapping round the track's clips, so a loop
+# set (src/tools/make-loop-set.ts) gives every card a different loop per slot. A set with one clip
+# per track plays that clip for every card.
 #
 # Sends back on its Output port (also "DropMix"): ch 16 CC 20+s = slot s clip state
 # (0 stopped, 1 queued, 2 playing). Turn on Sync for that output too: the bridge pulses the
@@ -34,6 +37,8 @@ class Harmony(ControlSurface):
 
     def __init__(self, c_instance):
         ControlSurface.__init__(self, c_instance)
+        self._cards = [None] * SLOTS
+        self._full_house = False
         self.log_message("Harmony: loaded")
         self.show_message("Harmony: DropMix connected")
 
@@ -65,7 +70,8 @@ class Harmony(ControlSurface):
             self.song().is_playing = not self.song().is_playing
             self.log_message("Harmony: button -> transport %s" % ("play" if self.song().is_playing else "stop"))
         elif 1 <= channel <= SLOTS and on:
-            self.log_message("Harmony: slot %d card note %d" % (channel - 1, note))
+            self._cards[channel - 1] = note
+            self.log_message("Harmony: slot %d card %d" % (channel - 1, note))
 
     # Tell the bridge each slot's clip state, so the board can double-pulse a cued card.
     # Live calls update_display about every 100 ms; send changes, and everything every ~2 s in
@@ -80,6 +86,10 @@ class Harmony(ControlSurface):
                 self._send_midi((CC | STATE_CHANNEL, STATE_CC_BASE + slot, state))
                 sent[slot] = state
         self._sent_states = sent
+        full = all(s == PLAYING for s in sent)
+        if full and not self._full_house:
+            self.show_message("Harmony: full house")
+        self._full_house = full
 
     def _clip_state(self, slot):
         track = self._track(slot)
@@ -97,11 +107,17 @@ class Harmony(ControlSurface):
         track = self._track(slot)
         if track is None:
             return
-        # Prefer the clip in the selected scene; fall back to the track's first clip.
-        scenes = list(self.song().scenes)
-        selected = scenes.index(self.song().view.selected_scene)
         slots = list(track.clip_slots)
-        order = [selected] + [i for i in range(len(slots)) if i != selected]
+        filled = [i for i in range(len(slots)) if slots[i].has_clip]
+        card = self._cards[slot]
+        if card is not None and filled:
+            # Card N plays the track's Nth clip, wrapping round when the track has fewer.
+            order = [filled[card % len(filled)]]
+        else:
+            # No card number yet: prefer the clip in the selected scene, then the track's first clip.
+            scenes = list(self.song().scenes)
+            selected = scenes.index(self.song().view.selected_scene)
+            order = [selected] + [i for i in range(len(slots)) if i != selected]
         for i in order:
             if slots[i].has_clip:
                 song = self.song()
