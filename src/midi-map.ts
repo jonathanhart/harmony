@@ -5,6 +5,7 @@
 //               with Launch Mode = Gate: any card plays it, lifting stops it (quantized).
 //   note 60     big button pressed (one-shot)
 //   note 61     motion sensor (one-shot)
+//   note 62     mapping mode: velocity 127 = on, 1 = off ("m" in the bridge's terminal)
 // Channels 2–6 (slot s → channel 2+s)
 //   note = card index from cards.json — map it to the clip that card should launch on track s
 //
@@ -21,3 +22,4 @@ export const trigger = (ch: number, note: number) => [noteOn(ch, note), noteOff(
 
 export const SLOT_GATE_NOTE = (slot: number) => 36 + slot;
 export const BUTTON_NOTE: Record<number, number> = { 1: 60, 2: 61 };
+export const MODE_NOTE = 62;

@@ -85,6 +85,18 @@ The quickest start is the starter pack: open `live/Harmony Starter Pack/Harmony 
 
 Any card works in any slot. The board is the source of truth: a clip playing in a slot with no card on it gets stopped within about 2 seconds, however it was started.
 
+### Map your cards
+
+Out of the box, any card steps through its slot's clips. To pin a card to one clip:
+
+1. In the terminal running the bridge, press **m**. Live's status bar says "MAPPING MODE".
+2. Click a clip in Live, any track and any row.
+3. Drop a card on the board. That card is now mapped to that clip, and the clip plays so you hear it. Lift the card, click the next clip, drop the next card.
+4. To unmap a card, click an empty clip slot and drop the card.
+5. Press **m** again for live mode, then **save the Live set**. Mappings are stored inside the set.
+
+In live mode, a mapped card plays its clip on its track, whichever slot it lands in. Cards you haven't mapped keep stepping through their slot's clips, so a half-mapped deck still plays.
+
 ### The starter pack
 
 `live/Harmony Starter Pack/Harmony Starter.als` is a ready-to-play set: five channels and 73 loops at 124 BPM in A minor, one channel per board slot. Built on Live 10.1 Standard.

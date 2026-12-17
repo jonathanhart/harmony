@@ -5,7 +5,15 @@
 #   ch 1 note 36+s  on   -> card placed in slot s: launch row N of track s (global launch quantization)
 #   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized)
 #   ch 1 note 60    on   -> big button: toggle transport
-# Which clip a placed card plays depends on CLIP_CHOICE:
+#   ch 1 note 62    on   -> mapping mode on (velocity >= 64) or off (the bridge's "m" key)
+# Two modes:
+#   live     a card with a mapping plays its mapped clip, on its mapped track, whichever slot it
+#            lands in. A card without one falls back to CLIP_CHOICE below.
+#   mapping  click a clip in Live, then drop a card: that card is now mapped to that clip (and it
+#            plays, so you hear it). Click an empty clip slot and drop a card to clear its mapping.
+#            Mappings are stored in the Live set itself, so save the set to keep them.
+#
+# Without a mapping, which clip a placed card plays depends on CLIP_CHOICE:
 #   "advance"  each new card on a slot plays that track's next clip, wrapping back to the first
 #              after the last (the default: any card works, and lifting and placing steps on)
 #   "card"     card N plays row N on whichever slot it lands in, wrapping round the track's clips
@@ -30,6 +38,8 @@ from _Framework.ControlSurface import ControlSurface
 SLOTS = 5
 GATE_BASE = 36
 BUTTON_NOTE = 60
+MODE_NOTE = 62
+MAPPINGS_KEY = "harmony_card_mappings"  # Song.set_data key: {"card": [track, scene]}
 NOTE_ON, NOTE_OFF = 0x90, 0x80
 
 # Clip state back to the bridge (src/pulse.ts): ch 16 CC 20+s.
@@ -63,6 +73,9 @@ class Harmony(ControlSurface):
         ControlSurface.__init__(self, c_instance)
         self._cards = [None] * SLOTS
         self._next_clip = [0] * SLOTS  # "advance": index into the track's filled clips
+        self._slot_track = [None] * SLOTS  # which track each occupied slot launched
+        self._mapping_mode = False
+        self._mappings = self._load_mappings()
         self._full_house = False
         self._key_params = []
         self._preset_tries = 0
@@ -73,7 +86,7 @@ class Harmony(ControlSurface):
     def build_midi_map(self, midi_map_handle):
         ControlSurface.build_midi_map(self, midi_map_handle)
         handle = self._c_instance.handle()
-        for note in [GATE_BASE + s for s in range(SLOTS)] + [BUTTON_NOTE]:
+        for note in [GATE_BASE + s for s in range(SLOTS)] + [BUTTON_NOTE, MODE_NOTE]:
             Live.MidiMap.forward_midi_note(handle, midi_map_handle, 0, note)
         for ch in range(1, 1 + SLOTS):
             for note in range(128):
@@ -93,6 +106,15 @@ class Harmony(ControlSurface):
                 self._launch(slot)
             elif off:
                 self._stop(slot)
+        elif channel == 0 and note == MODE_NOTE and on:
+            was, self._mapping_mode = self._mapping_mode, velocity >= 64
+            if self._mapping_mode == was:
+                return
+            if self._mapping_mode:
+                self.show_message("Harmony: MAPPING MODE. Click a clip, then drop a card on the board.")
+            else:
+                self.show_message("Harmony: live mode. %d cards mapped. Save the set to keep them." % len(self._mappings))
+            self.log_message("Harmony: mapping mode %s" % ("on" if self._mapping_mode else "off"))
         elif channel == 0 and note == BUTTON_NOTE and on:
             self.song().is_playing = not self.song().is_playing
             self.log_message("Harmony: button -> transport %s" % ("play" if self.song().is_playing else "stop"))
@@ -187,7 +209,8 @@ class Harmony(ControlSurface):
         ControlSurface.disconnect(self)
 
     def _clip_state(self, slot):
-        track = self._track(slot)
+        t = self._slot_track[slot]
+        track = self._track(slot if t is None else t)
         if track is None:
             return STOPPED
         if track.fired_slot_index >= 0:
@@ -198,10 +221,66 @@ class Harmony(ControlSurface):
         tracks = self.song().tracks
         return tracks[slot] if slot < len(tracks) else None
 
+    def _load_mappings(self):
+        try:
+            data = self.song().get_data(MAPPINGS_KEY, {})
+            return dict(data) if data else {}
+        except Exception as e:
+            self.log_message("Harmony: no stored mappings (%s)" % e)
+            return {}
+
+    def _save_mappings(self):
+        try:
+            self.song().set_data(MAPPINGS_KEY, self._mappings)
+        except Exception as e:
+            self.log_message("Harmony: couldn't store mappings (%s)" % e)
+
+    def _map_card(self, slot):
+        card = self._cards[slot]
+        if card is None:
+            self.show_message("Harmony: that card's number didn't arrive. Lift it and try again.")
+            return
+        clip_slot = self.song().view.highlighted_clip_slot
+        tracks, scenes = list(self.song().tracks), list(self.song().scenes)
+        if clip_slot is None or not clip_slot.has_clip:
+            if self._mappings.pop(str(card), None) is not None:
+                self._save_mappings()
+            self.show_message("Harmony: card %d unmapped" % card)
+            self.log_message("Harmony: card %d unmapped" % card)
+            return
+        track = clip_slot.canonical_parent
+        t = tracks.index(track)
+        c = list(track.clip_slots).index(clip_slot)
+        self._mappings[str(card)] = [t, c]
+        self._save_mappings()
+        self.show_message("Harmony: card %d -> %s / %s" % (card, track.name, clip_slot.clip.name))
+        self.log_message("Harmony: card %d mapped to track %d clip %d (%s / %s)" % (card, t, c, track.name, clip_slot.clip.name))
+        self._fire(slot, t, c)  # play it, so you hear what you just mapped
+
+    def _fire(self, slot, t, c):
+        tracks = list(self.song().tracks)
+        if t >= len(tracks) or c >= len(tracks[t].clip_slots) or not tracks[t].clip_slots[c].has_clip:
+            return False
+        self._slot_track[slot] = t
+        clip_slot = tracks[t].clip_slots[c]
+        self._watch(slot, clip_slot.clip)
+        clip_slot.fire()
+        song = self.song()
+        if not song.is_playing:
+            song.is_playing = True
+        self.log_message("Harmony: slot %d launch '%s' on track %d at beat %.3f" % (slot, clip_slot.clip.name, t, song.current_song_time))
+        return True
+
     def _launch(self, slot):
+        if self._mapping_mode:
+            return self._map_card(slot)
+        mapped = self._mappings.get(str(self._cards[slot]))
+        if mapped and self._fire(slot, mapped[0], mapped[1]):
+            return
         track = self._track(slot)
         if track is None:
             return
+        self._slot_track[slot] = slot
         slots = list(track.clip_slots)
         filled = [i for i in range(len(slots)) if slots[i].has_clip]
         card = self._cards[slot]
@@ -251,7 +330,14 @@ class Harmony(ControlSurface):
     def _stop(self, slot):
         # The bridge re-sends "slot empty" every few seconds so the board stays the source of
         # truth; only act (and log) when something is actually playing or queued.
-        track = self._track(slot)
+        t = self._slot_track[slot]
+        self._slot_track[slot] = None
+        if t is None:
+            t = slot
+        # Another occupied slot may have launched the same track (a mapped card); leave it playing.
+        if any(other == t for other in self._slot_track if other is not None):
+            return
+        track = self._track(t)
         if track is not None and (track.playing_slot_index >= 0 or track.fired_slot_index >= 0):
             track.stop_all_clips()
-            self.log_message("Harmony: slot %d stop" % slot)
+            self.log_message("Harmony: slot %d stop track %d" % (slot, t))

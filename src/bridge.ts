@@ -3,7 +3,7 @@
 // MIDI and light commands. Run: bun run bridge
 import { Cards } from "./cards";
 import {
-  BUTTON_NOTE, CONTROL_CHANNEL, SLOT_GATE_NOTE, noteOff, noteOn, slotChannel, trigger,
+  BUTTON_NOTE, CONTROL_CHANNEL, MODE_NOTE, SLOT_GATE_NOTE, noteOff, noteOn, slotChannel, trigger,
 } from "./midi-map";
 import { OP_POLL, SLOTS, ctiHex, encodeBrightness, encodeLeds, hexToBytes, parsePoll, type Rgb } from "./protocol";
 import { BeatClock, pulse } from "./pulse";
@@ -164,7 +164,28 @@ async function stop(signal: string) {
   process.exit(0);
 }
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => void stop(sig));
-log(`Harmony bridge up. MIDI port "DropMix". Press the big button to wake the board.`);
+
+// Keys: "m" toggles mapping mode in Live (click a clip, drop a card to map it); Ctrl+C quits.
+// Raw mode swallows Ctrl+C's signal, so it's handled here too.
+let mapping = false;
+// The mode rides on the velocity (127 mapping, 1 live), so Live can't end up out of step with us.
+const sendMode = () => midi(noteOn(CONTROL_CHANNEL, MODE_NOTE, mapping ? 127 : 1), noteOff(CONTROL_CHANNEL, MODE_NOTE));
+sendMode(); // a fresh bridge starts Live in live mode
+if (process.stdin.isTTY) {
+  process.stdin.setRawMode(true);
+  process.stdin.on("data", (key: Buffer) => {
+    const k = key.toString();
+    if (k === "\u0003") return void stop("SIGINT");
+    if (k.toLowerCase() === "m") {
+      mapping = !mapping;
+      sendMode();
+      log(mapping
+        ? "MAPPING MODE: click a clip in Live, then drop a card to map it (empty clip slot = unmap). Press m to finish."
+        : "live mode. Save the Live set to keep your mappings.");
+    }
+  });
+}
+log(`Harmony bridge up. MIDI port "DropMix". Press the big button to wake the board. Press m for mapping mode.`);
 
 let buffer = "";
 for await (const chunk of daemon.stdout.pipeThrough(new TextDecoderStream())) {
