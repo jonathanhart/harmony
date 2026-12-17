@@ -5,9 +5,11 @@
 #   ch 1 note 36+s  on   -> card placed in slot s: launch row N of track s (global launch quantization)
 #   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized)
 #   ch 1 note 60    on   -> big button: toggle transport
-# Card N plays row N on whichever slot it lands in, wrapping round the track's clips, so a loop
-# set (src/tools/make-loop-set.ts) gives every card a different loop per slot. A set with one clip
-# per track plays that clip for every card.
+# Which clip a placed card plays depends on CLIP_CHOICE:
+#   "advance"  each new card on a slot plays that track's next clip, wrapping back to the first
+#              after the last (the default: any card works, and lifting and placing steps on)
+#   "card"     card N plays row N on whichever slot it lands in, wrapping round the track's clips
+# A set with one clip per track plays that clip either way.
 #
 # A loop set's in-key tracks each run Scale (C minor) into Pitch. Harmony keeps every Pitch knob
 # on the same value, so turning any one changes the key of the whole set, and shows the key in
@@ -37,6 +39,8 @@ STATE_CC_BASE = 20
 STOPPED, QUEUED, PLAYING = 0, 1, 2
 STATE_REFRESH_TICKS = 20
 
+CLIP_CHOICE = "advance"
+
 # The in-key lines are written in C minor, so Pitch's value names the key.
 KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -57,6 +61,7 @@ class Harmony(ControlSurface):
     def __init__(self, c_instance):
         ControlSurface.__init__(self, c_instance)
         self._cards = [None] * SLOTS
+        self._next_clip = [0] * SLOTS  # "advance": index into the track's filled clips
         self._full_house = False
         self._key_params = []
         self._preset_tries = 0
@@ -199,7 +204,12 @@ class Harmony(ControlSurface):
         slots = list(track.clip_slots)
         filled = [i for i in range(len(slots)) if slots[i].has_clip]
         card = self._cards[slot]
-        if card is not None and filled:
+        if CLIP_CHOICE == "advance" and filled:
+            n = self._next_clip[slot] % len(filled)
+            self._next_clip[slot] = n + 1
+            order = [filled[n]]
+            self.show_message("Harmony: %s -> %s (%d/%d)" % (track.name, slots[filled[n]].clip.name, n + 1, len(filled)))
+        elif card is not None and filled:
             # Card N plays the track's Nth clip, wrapping round when the track has fewer.
             order = [filled[card % len(filled)]]
         else:
