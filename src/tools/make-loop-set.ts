@@ -1,17 +1,26 @@
-// Build a Live 10 loop set for DropMix: one audio track per slot, one loop per row.
-// Usage: bun run src/tools/make-loop-set.ts [out-dir] [tempo]
+// Build a Live 10 loop set for DropMix: one track per slot, one loop per row.
+// Usage: bun run src/tools/make-loop-set.ts [out-dir] [tempo] [key]
 //
 // Card number N plays row N on whichever slot it's dropped in (the Harmony control surface wraps
 // N around a track's loop count), so one card sounds different in every slot. The loops come from
 // Live's own Core Library, are decoded to WAV under Samples/Imported, and get warp markers from
 // the tempo in their file names, so the set is self-contained and every loop sits on the grid.
+//
+// The last slot is a MIDI bass track playing the basslines in basslines.ts through
+// Scale (C minor) -> Pitch (the key). Every line is in the same key, and turning Pitch moves them
+// all together; Harmony shows the key in Live's status bar. The synth isn't written here: the
+// Harmony control surface loads Live's "Analogue Bass" preset onto the track through Live's own
+// browser when the set opens (a Simpler copied out of a preset by hand crashes Live 10 on load).
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
+import { BASSLINES, type Bassline } from "./basslines";
 
 const LIVE_APP = "/Applications/Ableton Live 10 Standard.app/Contents/App-Resources";
 const LIVE_DEFAULT = `${LIVE_APP}/Versions/DefaultLiveSet.als`;
 const LOOPS = `${LIVE_APP}/Core Library/Samples/Loops`;
+const CORE = `${LIVE_APP}/Core Library`;
+const KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 // Left to right on the board. Each slot draws from Core Library folders; warp mode 0 is Beats
 // (keeps drum transients tight), 4 is Complex (for anything with pitch).
@@ -20,11 +29,16 @@ const SLOTS = [
   { name: "Breaks", folders: ["Breaks and Steps"], colour: 13, warpMode: 0 },
   { name: "Percussion", folders: ["Percussion"], colour: 5, warpMode: 0 },
   { name: "Grooves", folders: ["Acoustic", "Hip Hop"], colour: 25, warpMode: 0 },
-  { name: "Music", folders: ["Music Loops"], colour: 17, warpMode: 4 },
+  { name: "Bass", folders: [], colour: 17, warpMode: 0, bass: true },
 ];
 
 const outDir = process.argv[2] ?? "live/Harmony Loops Project";
 const tempo = Number(process.argv[3] ?? 124);
+const key = (process.argv[4] ?? "A").toUpperCase();
+if (!KEYS.includes(key)) throw new Error(`key must be one of ${KEYS.join(" ")}`);
+// Pitch shift from the C minor the basslines are written in, kept within a tritone so the bass
+// stays low: A minor is 3 down, D minor 2 up.
+const keyShift = ((KEYS.indexOf(key) + 6) % 12) - 6;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -95,6 +109,52 @@ function clipXml(l: Loop, colour: number, warpMode: number): string {
 </AudioClip>`;
 }
 
+function midiClipXml(b: Bassline, colour: number): string {
+  const byKey = new Map<number, Bassline["notes"]>();
+  for (const n of b.notes) byKey.set(n.pitch, [...(byKey.get(n.pitch) ?? []), n]);
+  let id = 1;
+  const keyTracks = [...byKey.keys()].sort((x, y) => x - y).map((pitch, k) =>
+    `<KeyTrack Id="${k}"><Notes>${byKey.get(pitch)!.map((n) =>
+      `<MidiNoteEvent Time="${n.time}" Duration="${n.duration}" Velocity="${n.velocity}" OffVelocity="64" IsEnabled="true" NoteId="${id++}" />`).join("")
+    }</Notes><MidiKey Value="${pitch}" /></KeyTrack>`).join("");
+  return `<MidiClip Id="0" Time="0">
+<LomId Value="0" /><LomIdView Value="0" />
+<CurrentStart Value="0" /><CurrentEnd Value="${b.beats}" />
+<Loop><LoopStart Value="0" /><LoopEnd Value="${b.beats}" /><StartRelative Value="0" /><LoopOn Value="true" /><OutMarker Value="${b.beats}" /><HiddenLoopStart Value="0" /><HiddenLoopEnd Value="${b.beats}" /></Loop>
+<Name Value="${esc(b.name)}" /><Annotation Value="" /><ColorIndex Value="${colour}" />
+<LaunchMode Value="0" /><LaunchQuantisation Value="0" />
+<TimeSignature><TimeSignatures><RemoteableTimeSignature Id="0"><Numerator Value="4" /><Denominator Value="4" /><Time Value="0" /></RemoteableTimeSignature></TimeSignatures></TimeSignature>
+<Envelopes><Envelopes /></Envelopes>
+<ScrollerTimePreserver><LeftTime Value="0" /><RightTime Value="${b.beats}" /></ScrollerTimePreserver>
+<TimeSelection><AnchorTime Value="0" /><OtherTime Value="0" /></TimeSelection>
+<Legato Value="false" /><Ram Value="false" /><GrooveSettings><GrooveId Value="-1" /></GrooveSettings><Disabled Value="false" />
+<VelocityAmount Value="0" /><FollowTime Value="4" /><FollowActionA Value="0" /><FollowActionB Value="0" /><FollowChanceA Value="1" /><FollowChanceB Value="0" />
+<Grid><FixedNumerator Value="1" /><FixedDenominator Value="16" /><GridIntervalPixel Value="20" /><Ntoles Value="2" /><SnapToGrid Value="true" /><Fixed Value="false" /></Grid>
+<FreezeStart Value="0" /><FreezeEnd Value="0" /><IsWarped Value="true" />
+<Notes><KeyTracks>${keyTracks}</KeyTracks><PerNoteEventStore><EventLists /></PerNoteEventStore><NoteIdGenerator><NextId Value="${id}" /></NoteIdGenerator></Notes>
+<BankSelectCoarse Value="-1" /><BankSelectFine Value="-1" /><ProgramChange Value="-1" />
+<NoteEditorFoldInZoom Value="-1" /><NoteEditorFoldInScroll Value="-1" /><NoteEditorFoldOutZoom Value="-1" /><NoteEditorFoldOutScroll Value="-1" />
+</MidiClip>`;
+}
+
+const unzip = async (path: string) => new TextDecoder().decode(Bun.gunzipSync(await Bun.file(path).arrayBuffer()));
+/** The first <tag ...>...</tag> element in a preset, given the Id a device list needs. */
+const element = (xml: string, tag: string, id: number) => {
+  const m = xml.match(new RegExp(`<${tag}( Id="\\d+")?>[\\s\\S]*?</${tag}>`));
+  if (!m) throw new Error(`no <${tag}> in preset`);
+  return m[0].replace(new RegExp(`^<${tag}( Id="\\d+")?>`), `<${tag} Id="${id}">`);
+};
+/** Set a device parameter's stored value: <Param>...<Manual Value="x" />. */
+const setManual = (device: string, param: string, value: number) =>
+  device.replace(new RegExp(`(<${param}>\\s*<LomId Value="0" />\\s*<Manual Value=")[^"]*`), `$1${value}`);
+
+/** Scale (C minor) -> Pitch (key). */
+async function bassDevices(): Promise<string> {
+  const scale = element(await unzip(`${CORE}/Devices/Midi Effects/Scale/C Minor.adv`), "MidiScale", 0);
+  const pitch = setManual(element(await unzip(`${CORE}/Devices/Midi Effects/Pitch/+ 12.adv`), "MidiPitcher", 1), "Pitch", keyShift);
+  return [scale, pitch].join("\n");
+}
+
 const emptySlot = (i: number, clip = "") =>
   `<ClipSlot Id="${i}"><LomId Value="0" /><ClipSlot>${clip ? `<Value>${clip}</Value>` : "<Value />"}</ClipSlot><HasStop Value="true" /><NeedRefreeze Value="true" /></ClipSlot>`;
 
@@ -104,6 +164,7 @@ await $`mkdir -p ${join(outDir, "Samples", "Imported")}`;
 const columns: Loop[][] = [];
 for (const slot of SLOTS) {
   const sources: string[] = [];
+  if ("bass" in slot) { columns.push([]); continue; }
   for (const folder of slot.folders) {
     for (const f of (await readdir(join(LOOPS, folder))).sort()) {
       if (/\.(wav|aif|aiff)$/i.test(f)) sources.push(join(LOOPS, folder, f));
@@ -113,7 +174,7 @@ for (const slot of SLOTS) {
   for (const s of sources) loops.push(await load(s));
   columns.push(loops);
 }
-const rows = Math.max(...columns.map((c) => c.length));
+const rows = Math.max(BASSLINES.length, ...columns.map((c) => c.length));
 
 // ---- build the set ----------------------------------------------------------------
 let set = new TextDecoder().decode(Bun.gunzipSync(await Bun.file(LIVE_DEFAULT).arrayBuffer()));
@@ -124,6 +185,7 @@ const renumberTargets = (block: string) =>
 const tracksOpen = set.indexOf("<Tracks>") + "<Tracks>".length;
 const tracksClose = set.indexOf("</Tracks>");
 const audioTemplate = set.match(/\t*<AudioTrack Id="\d+">[\s\S]*?<\/AudioTrack>\n/)![0];
+const midiTemplate = set.match(/\t*<MidiTrack Id="\d+">[\s\S]*?<\/MidiTrack>\n/)![0];
 
 let trackXml = "";
 for (const [i, slot] of SLOTS.entries()) {
@@ -131,17 +193,21 @@ for (const [i, slot] of SLOTS.entries()) {
   // The first ClipSlotList is the session's; the second belongs to the freeze sequencer and
   // stays empty. Both need one entry per scene.
   let list = 0;
-  trackXml += renumberTargets(audioTemplate)
-    .replace(/<AudioTrack Id="\d+">/, `<AudioTrack Id="${100 + i}">`)
+  const bass = "bass" in slot;
+  const clipAt = (r: number) => bass
+    ? (BASSLINES[r] ? midiClipXml(BASSLINES[r]!, slot.colour) : "")
+    : (loops[r] ? clipXml(loops[r]!, slot.colour, slot.warpMode) : "");
+  let block = (bass ? midiTemplate : audioTemplate)
+    .replace(/<(AudioTrack|MidiTrack) Id="\d+">/, `<$1 Id="${100 + i}">`)
     .replace(/<EffectiveName Value="[^"]*" \/>\s*<UserName Value="[^"]*" \/>/,
       `<EffectiveName Value="${i + 1} ${slot.name}" />\n<UserName Value="${i + 1} ${slot.name}" />`)
     .replace(/<ColorIndex Value="\d+" \/>/, `<ColorIndex Value="${slot.colour}" />`)
     .replace(/<ClipSlotList>[\s\S]*?<\/ClipSlotList>/g, () => {
       const session = list++ === 0;
-      const slots = Array.from({ length: rows }, (_, r) =>
-        emptySlot(r, session && loops[r] ? clipXml(loops[r]!, slot.colour, slot.warpMode) : ""));
-      return `<ClipSlotList>${slots.join("")}</ClipSlotList>`;
+      return `<ClipSlotList>${Array.from({ length: rows }, (_, r) => emptySlot(r, session ? clipAt(r) : "")).join("")}</ClipSlotList>`;
     });
+  if (bass) block = block.replace("<Devices />", `<Devices>${await bassDevices()}</Devices>`);
+  trackXml += renumberTargets(block);
 }
 
 const returns = set.slice(tracksOpen, tracksClose).match(/\t*<ReturnTrack Id="\d+">[\s\S]*?<\/ReturnTrack>\n/g) ?? [];
@@ -162,6 +228,11 @@ set = set.replace(/<NextPointeeId Value="\d+"/, `<NextPointeeId Value="${nextId}
 const alsPath = join(outDir, "Harmony Loops.als");
 await Bun.write(alsPath, Bun.gzipSync(new TextEncoder().encode(set)));
 for (const [i, slot] of SLOTS.entries()) {
+  if ("bass" in slot) {
+    console.log(`Slot ${i + 1} Bass: ${BASSLINES.length} basslines in ${key} minor (Pitch ${keyShift >= 0 ? "+" : ""}${keyShift})`);
+    for (const b of BASSLINES) console.log(`  ${b.name}: ${b.beats / 4} bars, ${b.notes.length} notes`);
+    continue;
+  }
   console.log(`Slot ${i + 1} ${slot.name}: ${columns[i]!.length} loops`);
   for (const l of columns[i]!) console.log(`  ${l.title}: ${l.loopBeats / 4} bars, warped from ${l.bpm.toFixed(1)} BPM`);
 }

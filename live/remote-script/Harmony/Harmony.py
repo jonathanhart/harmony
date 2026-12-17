@@ -9,6 +9,10 @@
 # set (src/tools/make-loop-set.ts) gives every card a different loop per slot. A set with one clip
 # per track plays that clip for every card.
 #
+# A loop set's bass track runs Scale (C minor) into Pitch; turning Pitch changes the key of every
+# bassline at once, and Harmony shows the new key in Live's status bar. If that track has no
+# instrument yet, Harmony loads BASS_PRESET onto it from Live's browser.
+#
 # Sends back on its Output port (also "DropMix"): ch 16 CC 20+s = slot s clip state
 # (0 stopped, 1 queued, 2 playing). Turn on Sync for that output too: the bridge pulses the
 # board's lights to Live's MIDI clock.
@@ -32,6 +36,11 @@ STATE_CC_BASE = 20
 STOPPED, QUEUED, PLAYING = 0, 1, 2
 STATE_REFRESH_TICKS = 20
 
+# The bass lines are written in C minor, so Pitch's value names the key.
+KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+BASS_FOLDER, BASS_PRESET = "Bass", "Analogue Bass"
+BASS_LOAD_TRIES = 15  # one per ~2 s, while Live's browser finishes indexing
+
 
 class Harmony(ControlSurface):
 
@@ -39,6 +48,8 @@ class Harmony(ControlSurface):
         ControlSurface.__init__(self, c_instance)
         self._cards = [None] * SLOTS
         self._full_house = False
+        self._key_param = None
+        self._bass_tries = 0
         self.log_message("Harmony: loaded")
         self.show_message("Harmony: DropMix connected")
 
@@ -86,10 +97,59 @@ class Harmony(ControlSurface):
                 self._send_midi((CC | STATE_CHANNEL, STATE_CC_BASE + slot, state))
                 sent[slot] = state
         self._sent_states = sent
+        if self._key_param is None and self._state_ticks == 0:
+            self._watch_key()
+        if self._key_param is not None and self._bass_tries < BASS_LOAD_TRIES and self._state_ticks == 10:
+            self._load_bass()
         full = all(s == PLAYING for s in sent)
         if full and not self._full_house:
             self.show_message("Harmony: full house")
         self._full_house = full
+
+    def _watch_key(self):
+        for track in self.song().tracks:
+            for device in track.devices:
+                if device.class_name != "MidiPitcher":
+                    continue
+                for param in device.parameters:
+                    if param.name == "Pitch":
+                        self._key_param = param
+                        self._key_track = track
+                        param.add_value_listener(self._show_key)
+                        self.log_message("Harmony: bass key %s minor" % self._key_name())
+                        return
+
+    def _load_bass(self):
+        # The basslines need a synth after Scale and Pitch. Load it the way a drag from the
+        # browser would, so the preset arrives whole (rack, macros, sample).
+        self._bass_tries += 1
+        track = self._key_track
+        if any(d.type == Live.Device.DeviceType.instrument for d in track.devices):
+            self._bass_tries = BASS_LOAD_TRIES
+            return
+        browser = Live.Application.get_application().browser
+        folder = next((i for i in browser.sounds.children if i.name == BASS_FOLDER), None)
+        item = folder and next((i for i in folder.children if i.name.startswith(BASS_PRESET)), None)
+        if item is None or not item.is_loadable:
+            self.log_message("Harmony: waiting for the browser to list %s/%s" % (BASS_FOLDER, BASS_PRESET))
+            return
+        self.song().view.selected_track = track
+        self.song().view.select_device(list(track.devices)[-1])
+        browser.load_item(item)
+        self._bass_tries = BASS_LOAD_TRIES
+        self.log_message("Harmony: loaded %s onto %s" % (item.name, track.name))
+        self.show_message("Harmony: %s loaded. Save the set to keep it." % BASS_PRESET)
+
+    def _key_name(self):
+        return KEYS[int(round(self._key_param.value)) % 12]
+
+    def _show_key(self):
+        self.show_message("Harmony: bass in %s minor" % self._key_name())
+
+    def disconnect(self):
+        if self._key_param is not None and self._key_param.value_has_listener(self._show_key):
+            self._key_param.remove_value_listener(self._show_key)
+        ControlSurface.disconnect(self)
 
     def _clip_state(self, slot):
         track = self._track(slot)
