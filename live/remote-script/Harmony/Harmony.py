@@ -62,6 +62,7 @@ CC = 0xB0
 STATE_CHANNEL = 15
 STATE_CC_BASE = 20
 STOPPED, QUEUED, PLAYING = 0, 1, 2
+MAPPED_CC = 40  # ch 16 CC 40..43: slot, row, card low 7 bits, card high bits. Confirms a mapping.
 STATE_REFRESH_TICKS = 20
 
 CLIP_CHOICE = "advance"
@@ -290,6 +291,9 @@ class Harmony(ControlSurface):
         self._mappings[str(card)] = [t, c]
         self._save_mappings()
         name = clip_slot.clip.name if clip_slot.has_clip else "(empty)"
+        # Tell the bridge, so its log confirms every mapping (and flags a card that wasn't).
+        for i, value in enumerate([self._slot_of(track) or t + 1, c + 1, card & 127, card >> 7]):
+            self._send_midi((CC | STATE_CHANNEL, MAPPED_CC + i, value))
         self.show_message("Harmony: card %d = %s  %s.  Write %s on it." % (card, self._label(t, c), name, self._label(t, c)))
         self.log_message("Harmony: card %d mapped to %s (%s / %s)" % (card, self._label(t, c), track.name, name))
         self._fire(slot, t, c)  # play it, so you hear what you just mapped

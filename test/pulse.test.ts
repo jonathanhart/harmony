@@ -60,3 +60,13 @@ describe("pulse", () => {
     expect(pulse(0.5, "playing")).toBeLessThan(1);
   });
 });
+
+test("a mapping confirmation from Live reports card, slot and row", () => {
+  const clock = new BeatClock();
+  const got: number[][] = [];
+  clock.onMapped = (card, slot, row) => got.push([card, slot, row]);
+  // ch 16 CC 40..43: slot 5, row 3, card 140 (low 12, high 1)
+  clock.receive([0xbf, 40, 5, 0xbf, 41, 3, 0xbf, 42, 12, 0xbf, 43, 1], 0);
+  expect(got).toEqual([[140, 5, 3]]);
+  expect(clock.clips.every((c) => c === "stopped")).toBe(true); // not mistaken for clip states
+});

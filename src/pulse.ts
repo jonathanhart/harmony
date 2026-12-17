@@ -8,6 +8,8 @@
 export const TICKS_PER_BEAT = 24;
 export const STATE_CHANNEL = 15; // MIDI channel 16
 export const STATE_CC_BASE = 20;
+/** Live confirms each card it maps on ch 16 CC 40..43 (see the Harmony control surface). */
+export const MAPPED_CC = 40;
 export type ClipState = "stopped" | "queued" | "playing";
 const CLIP_STATES: ClipState[] = ["stopped", "queued", "playing"];
 
@@ -23,6 +25,9 @@ export class BeatClock {
   private tickMs = 500 / TICKS_PER_BEAT; // 120 BPM until we've measured
   readonly clips: ClipState[] = new Array(5).fill("stopped");
   private status = 0; // running status for channel messages
+  private mapped: number[] = [0, 0, 0, 0];
+  /** Called when Live confirms a card mapping: card number, slot 1-5, row from 1. */
+  onMapped?: (card: number, slot: number, row: number) => void;
   private data: number[] = [];
 
   /** Feed raw MIDI bytes from Live. Realtime bytes may land anywhere in the stream. */
@@ -51,6 +56,12 @@ export class BeatClock {
 
   private message(status: number, d: number[], now: number) {
     if (status === 0xf2) { this.tick = (d[0]! | (d[1]! << 7)) * 6; return; } // 16ths → ticks
+    if (status === (0xb0 | STATE_CHANNEL) && d[0]! >= MAPPED_CC && d[0]! < MAPPED_CC + 4) {
+      // A mapping confirmation from Live: slot, row, card low 7 bits, card high bits (last).
+      this.mapped[d[0]! - MAPPED_CC] = d[1]!;
+      if (d[0] === MAPPED_CC + 3) this.onMapped?.((this.mapped[3]! << 7) | this.mapped[2]!, this.mapped[0]!, this.mapped[1]!);
+      return;
+    }
     if (status === (0xb0 | STATE_CHANNEL)) {
       const slot = d[0]! - STATE_CC_BASE;
       if (slot >= 0 && slot < this.clips.length) this.clips[slot] = CLIP_STATES[d[1]!] ?? "stopped";

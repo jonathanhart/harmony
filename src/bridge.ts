@@ -102,7 +102,7 @@ async function apply(change: SlotChange) {
     // Card-specific note first, slot gate LAST: Ableton MIDI-learns the last Note On it hears,
     // so dropping a card in Map mode binds the slot (any card), not this one card.
     midi(...trigger(slotChannel(slot), entry.index));
-    if (change.type === "placed") midi(noteOn(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot)));
+    if (change.type === "placed") { midi(noteOn(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot))); expectMapped(entry.index); }
     slotColour[slot] = PALETTE[entry.index % PALETTE.length]!;
   }
   pushLights();
@@ -150,6 +150,7 @@ const RESYNC_EVERY_MS = 2000;
 setInterval(() => {
   if (!connected) return;
   tracker.state.forEach((s, slot) => { if (s.count === 0) midi(noteOff(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot))); });
+  sendMode(); // and which mode we're in, so a restarted Live can't drift out of mapping mode
 }, RESYNC_EVERY_MS);
 // Closing the daemon's stdin makes it disconnect from the board cleanly before exiting. If that
 // stalls, force our way out so Ctrl+C always works.
@@ -170,6 +171,23 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () =
 let mapping = false;
 // The mode rides on the velocity (127 mapping, 1 live), so Live can't end up out of step with us.
 const sendMode = () => midi(noteOn(CONTROL_CHANNEL, MODE_NOTE, mapping ? 127 : 1), noteOff(CONTROL_CHANNEL, MODE_NOTE));
+
+// In mapping mode every placed card should come back from Live as "mapped". If it doesn't, say so
+// loudly: the board read the card, but nothing was stored.
+const MAPPED_WITHIN_MS = 1500;
+let unconfirmed: { card: number; timer: Timer } | null = null;
+clock.onMapped = (card, slot, row) => {
+  if (unconfirmed?.card === card) { clearTimeout(unconfirmed.timer); unconfirmed = null; }
+  log(`MAPPED card ${card} → ${String.fromCharCode(64 + slot)}${row}`);
+};
+function expectMapped(card: number) {
+  if (!mapping) return;
+  if (unconfirmed) clearTimeout(unconfirmed.timer);
+  unconfirmed = { card, timer: setTimeout(() => {
+    unconfirmed = null;
+    log(`NOT MAPPED: Live didn't confirm card ${card}. Is Live open on the set, with Harmony as its control surface?`);
+  }, MAPPED_WITHIN_MS) };
+}
 sendMode(); // a fresh bridge starts Live in live mode
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
