@@ -87,7 +87,7 @@ Any card works in any slot. The board is the source of truth: a clip playing in 
 
 ### The starter pack
 
-`live/Harmony Starter Pack/Harmony Starter.als` is a ready-to-play set: five channels and 73 loops at 124 BPM in A minor, one channel per board slot. Built and tested on Live 10.1 Standard.
+`live/Harmony Starter Pack/Harmony Starter.als` is a ready-to-play set: five channels and 73 loops at 124 BPM in A minor, one channel per board slot. Built on Live 10.1 Standard.
 
 | Slot | Channel | What's on it | Sound |
 |---|---|---|---|
