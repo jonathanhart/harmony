@@ -9,9 +9,10 @@
 # set (src/tools/make-loop-set.ts) gives every card a different loop per slot. A set with one clip
 # per track plays that clip for every card.
 #
-# A loop set's bass track runs Scale (C minor) into Pitch; turning Pitch changes the key of every
-# bassline at once, and Harmony shows the new key in Live's status bar. If that track has no
-# instrument yet, Harmony loads BASS_PRESET onto it from Live's browser.
+# A loop set's in-key tracks each run Scale (C minor) into Pitch. Harmony keeps every Pitch knob
+# on the same value, so turning any one changes the key of the whole set, and shows the key in
+# Live's status bar. MIDI tracks named in PRESETS that have no instrument yet get one loaded from
+# Live's browser, one track every couple of seconds.
 #
 # Sends back on its Output port (also "DropMix"): ch 16 CC 20+s = slot s clip state
 # (0 stopped, 1 queued, 2 playing). Turn on Sync for that output too: the bridge pulses the
@@ -36,10 +37,19 @@ STATE_CC_BASE = 20
 STOPPED, QUEUED, PLAYING = 0, 1, 2
 STATE_REFRESH_TICKS = 20
 
-# The bass lines are written in C minor, so Pitch's value names the key.
+# The in-key lines are written in C minor, so Pitch's value names the key.
 KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-BASS_FOLDER, BASS_PRESET = "Bass", "Analogue Bass"
-BASS_LOAD_TRIES = 15  # one per ~2 s, while Live's browser finishes indexing
+
+# Track name (after its number) -> where its instrument lives in Live's browser.
+# Must match the slot names in src/tools/make-loop-set.ts. All Simpler-based, so they play in
+# every Live edition.
+PRESETS = {
+    "Kicks": ("drums", ["909 Core Kit"]),
+    "Loops": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
+    "Sub": ("instruments", ["Simpler", "Bass", "Sub808Bass"]),
+    "Acid": ("instruments", ["Simpler", "Bass", "Muugy"]),
+}
+PRESET_LOAD_TRIES = 30  # one per ~2 s, while Live's browser finishes indexing
 
 
 class Harmony(ControlSurface):
@@ -48,8 +58,8 @@ class Harmony(ControlSurface):
         ControlSurface.__init__(self, c_instance)
         self._cards = [None] * SLOTS
         self._full_house = False
-        self._key_param = None
-        self._bass_tries = 0
+        self._key_params = []
+        self._preset_tries = 0
         self.log_message("Harmony: loaded")
         self.show_message("Harmony: DropMix connected")
 
@@ -97,10 +107,10 @@ class Harmony(ControlSurface):
                 self._send_midi((CC | STATE_CHANNEL, STATE_CC_BASE + slot, state))
                 sent[slot] = state
         self._sent_states = sent
-        if self._key_param is None and self._state_ticks == 0:
+        if not self._key_params and self._state_ticks == 0:
             self._watch_key()
-        if self._key_param is not None and self._bass_tries < BASS_LOAD_TRIES and self._state_ticks == 10:
-            self._load_bass()
+        if self._preset_tries < PRESET_LOAD_TRIES and self._state_ticks == 10:
+            self._load_preset()
         full = all(s == PLAYING for s in sent)
         if full and not self._full_house:
             self.show_message("Harmony: full house")
@@ -113,42 +123,61 @@ class Harmony(ControlSurface):
                     continue
                 for param in device.parameters:
                     if param.name == "Pitch":
-                        self._key_param = param
-                        self._key_track = track
-                        param.add_value_listener(self._show_key)
-                        self.log_message("Harmony: bass key %s minor" % self._key_name())
-                        return
+                        listener = self._key_listener(param)
+                        param.add_value_listener(listener)
+                        self._key_params.append((param, listener))
+        if self._key_params:
+            self.log_message("Harmony: key %s minor on %d tracks" % (self._key_name(self._key_params[0][0]), len(self._key_params)))
 
-    def _load_bass(self):
-        # The basslines need a synth after Scale and Pitch. Load it the way a drag from the
-        # browser would, so the preset arrives whole (rack, macros, sample).
-        self._bass_tries += 1
-        track = self._key_track
-        if any(d.type == Live.Device.DeviceType.instrument for d in track.devices):
-            self._bass_tries = BASS_LOAD_TRIES
+    def _key_listener(self, param):
+        return lambda: self._key_changed(param)
+
+    def _key_changed(self, moved):
+        # Setting the others fires their listeners too; they find nothing left to change.
+        for param, _ in self._key_params:
+            if param is not moved and param.value != moved.value:
+                param.value = moved.value
+        self.show_message("Harmony: key %s minor" % self._key_name(moved))
+
+    def _key_name(self, param):
+        return KEYS[int(round(param.value)) % 12]
+
+    def _load_preset(self):
+        # Load an instrument the way a drag from the browser would, so the preset arrives whole
+        # (rack, macros, samples). One track per call: load_item acts on the selected track.
+        self._preset_tries += 1
+        for track in self.song().tracks:
+            name = track.name.split(" ", 1)[-1]
+            if name not in PRESETS or not track.has_midi_input:
+                continue
+            if any(d.type == Live.Device.DeviceType.instrument for d in track.devices):
+                continue
+            browser = Live.Application.get_application().browser
+            root, path = PRESETS[name]
+            item = self._browse(getattr(browser, root), path)
+            if item is None or not item.is_loadable:
+                self.log_message("Harmony: waiting for the browser to list %s" % "/".join(path))
+                return
+            self.song().view.selected_track = track
+            if len(track.devices):
+                self.song().view.select_device(list(track.devices)[-1])
+            browser.load_item(item)
+            self.log_message("Harmony: loaded %s onto %s" % (item.name, track.name))
+            self.show_message("Harmony: %s loaded onto %s. Save the set to keep it." % (path[-1], track.name))
             return
-        browser = Live.Application.get_application().browser
-        folder = next((i for i in browser.sounds.children if i.name == BASS_FOLDER), None)
-        item = folder and next((i for i in folder.children if i.name.startswith(BASS_PRESET)), None)
-        if item is None or not item.is_loadable:
-            self.log_message("Harmony: waiting for the browser to list %s/%s" % (BASS_FOLDER, BASS_PRESET))
-            return
-        self.song().view.selected_track = track
-        self.song().view.select_device(list(track.devices)[-1])
-        browser.load_item(item)
-        self._bass_tries = BASS_LOAD_TRIES
-        self.log_message("Harmony: loaded %s onto %s" % (item.name, track.name))
-        self.show_message("Harmony: %s loaded. Save the set to keep it." % BASS_PRESET)
+        self._preset_tries = PRESET_LOAD_TRIES  # every track has its instrument
 
-    def _key_name(self):
-        return KEYS[int(round(self._key_param.value)) % 12]
-
-    def _show_key(self):
-        self.show_message("Harmony: bass in %s minor" % self._key_name())
+    def _browse(self, item, path):
+        for name in path:
+            item = next((c for c in item.children if c.name == name or c.name.rsplit(".", 1)[0] == name), None)
+            if item is None:
+                return None
+        return item
 
     def disconnect(self):
-        if self._key_param is not None and self._key_param.value_has_listener(self._show_key):
-            self._key_param.remove_value_listener(self._show_key)
+        for param, listener in self._key_params:
+            if param.value_has_listener(listener):
+                param.remove_value_listener(listener)
         ControlSurface.disconnect(self)
 
     def _clip_state(self, slot):

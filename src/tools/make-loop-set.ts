@@ -2,19 +2,25 @@
 // Usage: bun run src/tools/make-loop-set.ts [out-dir] [tempo] [key]
 //
 // Card number N plays row N on whichever slot it's dropped in (the Harmony control surface wraps
-// N around a track's loop count), so one card sounds different in every slot. The loops come from
-// Live's own Core Library, are decoded to WAV under Samples/Imported, and get warp markers from
-// the tempo in their file names, so the set is self-contained and every loop sits on the grid.
+// N around a track's loop count), so one card sounds different in every slot.
 //
-// The last slot is a MIDI bass track playing the basslines in basslines.ts through
-// Scale (C minor) -> Pitch (the key). Every line is in the same key, and turning Pitch moves them
-// all together; Harmony shows the key in Live's status bar. The synth isn't written here: the
-// Harmony control surface loads Live's "Analogue Bass" preset onto the track through Live's own
-// browser when the set opens (a Simpler copied out of a preset by hand crashes Live 10 on load).
+//   A  Kicks       kick and hats, MIDI on the 909 Core Kit                  (drums.ts)
+//   B  Percussion  Core Library percussion loops, warped onto the grid
+//   C  Loops       in-key stabs, chords and plucks on Analog Stab          (keyed.ts)
+//   D  Sub         sub basslines on Sub808Bass                             (keyed.ts)
+//   E  Acid        acid and fun overlays on Muugy                          (keyed.ts)
+//
+// Audio loops are decoded to WAV under Samples/Imported and warped from the tempo in their file
+// names. C, D and E are written in C minor and play through Scale (C minor) -> Pitch (the key);
+// Harmony keeps their Pitch knobs together, so one turn changes the key of the whole set.
+// Instruments aren't written here: the Harmony control surface loads each MIDI track's preset
+// through Live's own browser when the set opens (a Simpler copied out of a preset by hand
+// crashes Live 10 on load).
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { BASSLINES, type Bassline } from "./basslines";
+import { DRUM_LINES } from "./drums";
+import { ACID_LINES, LOOP_LINES, SUB_LINES, type Line } from "./keyed";
 
 const LIVE_APP = "/Applications/Ableton Live 10 Standard.app/Contents/App-Resources";
 const LIVE_DEFAULT = `${LIVE_APP}/Versions/DefaultLiveSet.als`;
@@ -22,21 +28,26 @@ const LOOPS = `${LIVE_APP}/Core Library/Samples/Loops`;
 const CORE = `${LIVE_APP}/Core Library`;
 const KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
-// Left to right on the board. Each slot draws from Core Library folders; warp mode 0 is Beats
-// (keeps drum transients tight), 4 is Complex (for anything with pitch).
-const SLOTS = [
-  { name: "Beats", folders: ["Electronic"], colour: 1, warpMode: 0 },
-  { name: "Breaks", folders: ["Breaks and Steps"], colour: 13, warpMode: 0 },
-  { name: "Percussion", folders: ["Percussion"], colour: 5, warpMode: 0 },
-  { name: "Grooves", folders: ["Acoustic", "Hip Hop"], colour: 25, warpMode: 0 },
-  { name: "Bass", folders: [], colour: 17, warpMode: 0, bass: true },
+type Slot = { name: string; colour: number } & (
+  | { kind: "audio"; folders: string[]; warpMode: number }
+  | { kind: "midi"; lines: Line[]; keyed: boolean }
+);
+
+// Left to right on the board. Names must match PRESETS in the Harmony control surface.
+// Warp mode 0 is Beats, which keeps drum transients tight.
+const SLOTS: Slot[] = [
+  { name: "Kicks", colour: 1, kind: "midi", lines: DRUM_LINES, keyed: false },
+  { name: "Percussion", colour: 5, kind: "audio", folders: ["Percussion"], warpMode: 0 },
+  { name: "Loops", colour: 25, kind: "midi", lines: LOOP_LINES, keyed: true },
+  { name: "Sub", colour: 17, kind: "midi", lines: SUB_LINES, keyed: true },
+  { name: "Acid", colour: 13, kind: "midi", lines: ACID_LINES, keyed: true },
 ];
 
 const outDir = process.argv[2] ?? "live/Harmony Loops Project";
 const tempo = Number(process.argv[3] ?? 124);
 const key = (process.argv[4] ?? "A").toUpperCase();
 if (!KEYS.includes(key)) throw new Error(`key must be one of ${KEYS.join(" ")}`);
-// Pitch shift from the C minor the basslines are written in, kept within a tritone so the bass
+// Pitch shift from the C minor the lines are written in, kept within a tritone so the sub
 // stays low: A minor is 3 down, D minor 2 up.
 const keyShift = ((KEYS.indexOf(key) + 6) % 12) - 6;
 
@@ -109,8 +120,8 @@ function clipXml(l: Loop, colour: number, warpMode: number): string {
 </AudioClip>`;
 }
 
-function midiClipXml(b: Bassline, colour: number): string {
-  const byKey = new Map<number, Bassline["notes"]>();
+function midiClipXml(b: Line, colour: number): string {
+  const byKey = new Map<number, Line["notes"]>();
   for (const n of b.notes) byKey.set(n.pitch, [...(byKey.get(n.pitch) ?? []), n]);
   let id = 1;
   const keyTracks = [...byKey.keys()].sort((x, y) => x - y).map((pitch, k) =>
@@ -149,7 +160,7 @@ const setManual = (device: string, param: string, value: number) =>
   device.replace(new RegExp(`(<${param}>\\s*<LomId Value="0" />\\s*<Manual Value=")[^"]*`), `$1${value}`);
 
 /** Scale (C minor) -> Pitch (key). */
-async function bassDevices(): Promise<string> {
+async function keyDevices(): Promise<string> {
   const scale = element(await unzip(`${CORE}/Devices/Midi Effects/Scale/C Minor.adv`), "MidiScale", 0);
   const pitch = setManual(element(await unzip(`${CORE}/Devices/Midi Effects/Pitch/+ 12.adv`), "MidiPitcher", 1), "Pitch", keyShift);
   return [scale, pitch].join("\n");
@@ -164,7 +175,7 @@ await $`mkdir -p ${join(outDir, "Samples", "Imported")}`;
 const columns: Loop[][] = [];
 for (const slot of SLOTS) {
   const sources: string[] = [];
-  if ("bass" in slot) { columns.push([]); continue; }
+  if (slot.kind === "midi") { columns.push([]); continue; }
   for (const folder of slot.folders) {
     for (const f of (await readdir(join(LOOPS, folder))).sort()) {
       if (/\.(wav|aif|aiff)$/i.test(f)) sources.push(join(LOOPS, folder, f));
@@ -174,7 +185,7 @@ for (const slot of SLOTS) {
   for (const s of sources) loops.push(await load(s));
   columns.push(loops);
 }
-const rows = Math.max(BASSLINES.length, ...columns.map((c) => c.length));
+const rows = Math.max(...SLOTS.map((slot, i) => (slot.kind === "midi" ? slot.lines.length : columns[i]!.length)));
 
 // ---- build the set ----------------------------------------------------------------
 let set = new TextDecoder().decode(Bun.gunzipSync(await Bun.file(LIVE_DEFAULT).arrayBuffer()));
@@ -193,11 +204,10 @@ for (const [i, slot] of SLOTS.entries()) {
   // The first ClipSlotList is the session's; the second belongs to the freeze sequencer and
   // stays empty. Both need one entry per scene.
   let list = 0;
-  const bass = "bass" in slot;
-  const clipAt = (r: number) => bass
-    ? (BASSLINES[r] ? midiClipXml(BASSLINES[r]!, slot.colour) : "")
+  const clipAt = (r: number) => slot.kind === "midi"
+    ? (slot.lines[r] ? midiClipXml(slot.lines[r]!, slot.colour) : "")
     : (loops[r] ? clipXml(loops[r]!, slot.colour, slot.warpMode) : "");
-  let block = (bass ? midiTemplate : audioTemplate)
+  let block = (slot.kind === "midi" ? midiTemplate : audioTemplate)
     .replace(/<(AudioTrack|MidiTrack) Id="\d+">/, `<$1 Id="${100 + i}">`)
     .replace(/<EffectiveName Value="[^"]*" \/>\s*<UserName Value="[^"]*" \/>/,
       `<EffectiveName Value="${i + 1} ${slot.name}" />\n<UserName Value="${i + 1} ${slot.name}" />`)
@@ -206,7 +216,7 @@ for (const [i, slot] of SLOTS.entries()) {
       const session = list++ === 0;
       return `<ClipSlotList>${Array.from({ length: rows }, (_, r) => emptySlot(r, session ? clipAt(r) : "")).join("")}</ClipSlotList>`;
     });
-  if (bass) block = block.replace("<Devices />", `<Devices>${await bassDevices()}</Devices>`);
+  if (slot.kind === "midi" && slot.keyed) block = block.replace("<Devices />", `<Devices>${await keyDevices()}</Devices>`);
   trackXml += renumberTargets(block);
 }
 
@@ -228,9 +238,10 @@ set = set.replace(/<NextPointeeId Value="\d+"/, `<NextPointeeId Value="${nextId}
 const alsPath = join(outDir, "Harmony Loops.als");
 await Bun.write(alsPath, Bun.gzipSync(new TextEncoder().encode(set)));
 for (const [i, slot] of SLOTS.entries()) {
-  if ("bass" in slot) {
-    console.log(`Slot ${i + 1} Bass: ${BASSLINES.length} basslines in ${key} minor (Pitch ${keyShift >= 0 ? "+" : ""}${keyShift})`);
-    for (const b of BASSLINES) console.log(`  ${b.name}: ${b.beats / 4} bars, ${b.notes.length} notes`);
+  if (slot.kind === "midi") {
+    const where = slot.keyed ? ` in ${key} minor (Pitch ${keyShift >= 0 ? "+" : ""}${keyShift})` : "";
+    console.log(`Slot ${i + 1} ${slot.name}: ${slot.lines.length} MIDI loops${where}`);
+    for (const l of slot.lines) console.log(`  ${l.name}: ${l.beats / 4} bars, ${l.notes.length} notes`);
     continue;
   }
   console.log(`Slot ${i + 1} ${slot.name}: ${columns[i]!.length} loops`);
