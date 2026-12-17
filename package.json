@@ -11,7 +11,8 @@
     "loops": "bun run src/tools/make-loop-set.ts",
     "starter": "bun run src/tools/make-loop-set.ts --starter",
     "labels": "bun run src/tools/labels.ts",
-    "fresh-deck": "bun run src/tools/fresh-deck.ts"
+    "fresh-deck": "bun run src/tools/fresh-deck.ts",
+    "stream": "bun run stream/setup-obs.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
