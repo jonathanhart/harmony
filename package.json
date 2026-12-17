@@ -8,7 +8,8 @@
     "bridge": "bun run src/bridge.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "loops": "bun run src/tools/make-loop-set.ts"
+    "loops": "bun run src/tools/make-loop-set.ts",
+    "starter": "bun run src/tools/make-loop-set.ts --starter"
   },
   "devDependencies": {
     "@types/bun": "latest",

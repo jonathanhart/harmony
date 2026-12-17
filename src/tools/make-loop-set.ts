@@ -1,5 +1,9 @@
 // Build a Live 10 loop set for DropMix: one track per slot, one loop per row.
-// Usage: bun run src/tools/make-loop-set.ts [out-dir] [tempo] [key]
+// Usage: bun run src/tools/make-loop-set.ts [--starter] [out-dir] [tempo] [key]
+//
+// --starter builds the starter pack that ships in the repo: every channel is MIDI (slot B plays
+// hand percussion on the Percussion Core Kit instead of audio loops), so the set holds no audio
+// at all, only our own patterns, and the sounds come from presets every copy of Live includes.
 //
 // Card number N plays row N on whichever slot it's dropped in (the Harmony control surface wraps
 // N around a track's loop count), so one card sounds different in every slot.
@@ -19,7 +23,7 @@
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { DRUM_LINES } from "./drums";
+import { DRUM_LINES, PERCUSSION_LINES } from "./drums";
 import { ACID_LINES, LOOP_LINES, SUB_LINES, type Line } from "./keyed";
 
 const LIVE_APP = "/Applications/Ableton Live 10 Standard.app/Contents/App-Resources";
@@ -35,17 +39,23 @@ type Slot = { name: string; colour: number } & (
 
 // Left to right on the board. Names must match PRESETS in the Harmony control surface.
 // Warp mode 0 is Beats, which keeps drum transients tight.
+const args = process.argv.slice(2);
+const starter = args.includes("--starter");
+const [outArg, tempoArg, keyArg] = args.filter((a) => a !== "--starter");
+
 const SLOTS: Slot[] = [
   { name: "Kicks", colour: 1, kind: "midi", lines: DRUM_LINES, keyed: false },
-  { name: "Percussion", colour: 5, kind: "audio", folders: ["Percussion"], warpMode: 0 },
+  starter
+    ? { name: "Percussion", colour: 5, kind: "midi", lines: PERCUSSION_LINES, keyed: false }
+    : { name: "Percussion", colour: 5, kind: "audio", folders: ["Percussion"], warpMode: 0 },
   { name: "Loops", colour: 25, kind: "midi", lines: LOOP_LINES, keyed: true },
   { name: "Sub", colour: 17, kind: "midi", lines: SUB_LINES, keyed: true },
   { name: "Acid", colour: 13, kind: "midi", lines: ACID_LINES, keyed: true },
 ];
 
-const outDir = process.argv[2] ?? "live/Harmony Loops Project";
-const tempo = Number(process.argv[3] ?? 124);
-const key = (process.argv[4] ?? "A").toUpperCase();
+const outDir = outArg ?? (starter ? "live/Harmony Starter Pack" : "live/Harmony Loops Project");
+const tempo = Number(tempoArg ?? 124);
+const key = (keyArg ?? "A").toUpperCase();
 if (!KEYS.includes(key)) throw new Error(`key must be one of ${KEYS.join(" ")}`);
 // Pitch shift from the C minor the lines are written in, kept within a tritone so the sub
 // stays low: A minor is 3 down, D minor 2 up.
@@ -171,7 +181,7 @@ const emptySlot = (i: number, clip = "") =>
 
 // ---- load the loops ---------------------------------------------------------------
 await $`rm -rf ${join(outDir, "Samples", "Imported")}`;
-await $`mkdir -p ${join(outDir, "Samples", "Imported")}`;
+await $`mkdir -p ${starter ? outDir : join(outDir, "Samples", "Imported")}`;
 const columns: Loop[][] = [];
 for (const slot of SLOTS) {
   const sources: string[] = [];
@@ -235,7 +245,7 @@ const tempoTarget = set.match(/<Tempo>[\s\S]*?<AutomationTarget Id="(\d+)">/)![1
 set = set.replace(new RegExp(`(<PointeeId Value="${tempoTarget}" />[\\s\\S]*?<FloatEvent [^>]*Value=")[\\d.]+`), `$1${tempo}`);
 set = set.replace(/<NextPointeeId Value="\d+"/, `<NextPointeeId Value="${nextId}"`);
 
-const alsPath = join(outDir, "Harmony Loops.als");
+const alsPath = join(outDir, starter ? "Harmony Starter.als" : "Harmony Loops.als");
 await Bun.write(alsPath, Bun.gzipSync(new TextEncoder().encode(set)));
 for (const [i, slot] of SLOTS.entries()) {
   if (slot.kind === "midi") {

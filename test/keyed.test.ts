@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { DRUM_LINES, PADS } from "../src/tools/drums";
+import { DRUM_LINES, PADS, PERC_PADS, PERCUSSION_LINES } from "../src/tools/drums";
 import { ACID_LINES, ACID_ROOT, C_MINOR, LOOP_LINES, parse, SUB_LINES, SUB_ROOT } from "../src/tools/keyed";
 
 const KEYED = { sub: SUB_LINES, acid: ACID_LINES, loops: LOOP_LINES };
@@ -32,6 +32,12 @@ test("slot A is kick and hats only, with a kick in every pattern", () => {
     for (const n of l.notes) expect(allowed).toContain(n.pitch);
     expect(l.notes.some((n) => n.pitch === PADS.kick)).toBe(true);
   }
+});
+
+test("starter percussion uses only the Percussion Core Kit's hand percussion", () => {
+  const allowed: number[] = Object.values(PERC_PADS);
+  expect(PERCUSSION_LINES.length).toBeGreaterThanOrEqual(12);
+  for (const l of PERCUSSION_LINES) for (const n of l.notes) expect(allowed).toContain(n.pitch);
 });
 
 test("holds tie a note or chord through the following steps", () => {

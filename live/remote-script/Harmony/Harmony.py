@@ -49,6 +49,7 @@ KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 # every Live edition.
 PRESETS = {
     "Kicks": ("drums", ["909 Core Kit"]),
+    "Percussion": ("drums", ["Percussion Core Kit"]),  # MIDI percussion (the starter pack)
     "Loops": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
     "Sub": ("instruments", ["Simpler", "Bass", "Sub808Bass"]),
     "Acid": ("instruments", ["Simpler", "Bass", "Muugy"]),
