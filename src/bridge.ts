@@ -2,8 +2,9 @@
 // Spawns the native board daemon (board/dropmix-board), interprets its events, and sends back
 // MIDI and light commands. Run: bun run bridge
 import { Cards } from "./cards";
+import { Deck, parseLocation } from "./deck";
 import {
-  BUTTON_NOTE, CONTROL_CHANNEL, MODE_NOTE, SLOT_GATE_NOTE, noteOff, noteOn, slotChannel, trigger,
+  BUTTON_NOTE, CONTROL_CHANNEL, MODE_NOTE, SLOT_GATE_NOTE, locationMessage, noteOff, noteOn, slotChannel, trigger,
 } from "./midi-map";
 import { OP_POLL, SLOTS, ctiHex, encodeBrightness, encodeLeds, hexToBytes, parsePoll, type Rgb } from "./protocol";
 import { BeatClock, pulse } from "./pulse";
@@ -30,6 +31,8 @@ const PALETTE: Rgb[] = [
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 23), ...a);
 
 const cards = await Cards.load(`${ROOT}cards.json`);
+const deck = await Deck.load(`${ROOT}mappings.json`);
+let mapping = false; // mapping mode: each dropped card takes the deck's next location
 // The daemon polls back to back, so a lift has to hold this long, not just for one more poll,
 // before the track stops. Placing a card is never delayed.
 const LIFT_CONFIRM_MS = 100;
@@ -98,11 +101,24 @@ async function apply(change: SlotChange) {
   } else {
     const { entry, isNew } = await cards.indexOf(change.state.key);
     const stack = change.state.count > 1 ? ` (stack of ${change.state.count})` : "";
-    log(`slot ${slot}: ${change.type} ${ctiHex(change.state.key)}${stack} → note ${entry.index} on ch ${slotChannel(slot) + 1}${isNew ? " [new card]" : ""}`);
+    log(`slot ${slot}: ${change.type} ${ctiHex(change.state.key)}${stack} → card ${entry.index}${isNew ? " [new card]" : ""}`);
+    if (mapping && change.type === "placed") {
+      const location = await deck.assign(entry.index);
+      log(location
+        ? `MAPPED card ${entry.index} = ${location}. Next: ${deck.nextLocation ?? "none, the deck is full"}`
+        : `NOT MAPPED: every location is taken. Type a location and Enter to remap one.`);
+    }
+    const location = deck.locationOf(entry.index);
+    const at = location ? parseLocation(location) : null;
+    if (at) {
+      if (!mapping) log(`  card ${entry.index} = ${location}`);
+      // Only with a gate to follow: Live holds the location until the slot's next launch.
+      if (change.type === "placed") midi(...locationMessage(slot, at.slot, at.row));
+    } else if (!mapping) log(`  card ${entry.index} isn't mapped: steps through slot ${slot + 1}'s clips`);
     // Card-specific note first, slot gate LAST: Ableton MIDI-learns the last Note On it hears,
     // so dropping a card in Map mode binds the slot (any card), not this one card.
     midi(...trigger(slotChannel(slot), entry.index));
-    if (change.type === "placed") { midi(noteOn(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot))); expectMapped(entry.index); }
+    if (change.type === "placed") midi(noteOn(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot)));
     slotColour[slot] = PALETTE[entry.index % PALETTE.length]!;
   }
   pushLights();
@@ -150,7 +166,7 @@ const RESYNC_EVERY_MS = 2000;
 setInterval(() => {
   if (!connected) return;
   tracker.state.forEach((s, slot) => { if (s.count === 0) midi(noteOff(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot))); });
-  sendMode(); // and which mode we're in, so a restarted Live can't drift out of mapping mode
+  liveMappingOff(); // a restarted Live must not wander into its own mapping mode
 }, RESYNC_EVERY_MS);
 // Closing the daemon's stdin makes it disconnect from the board cleanly before exiting. If that
 // stalls, force our way out so Ctrl+C always works.
@@ -166,44 +182,41 @@ async function stop(signal: string) {
 }
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => void stop(sig));
 
-// Keys: "m" toggles mapping mode in Live (click a clip, drop a card to map it); Ctrl+C quits.
-// Raw mode swallows Ctrl+C's signal, so it's handled here too.
-let mapping = false;
-// The mode rides on the velocity (127 mapping, 1 live), so Live can't end up out of step with us.
-const sendMode = () => midi(noteOn(CONTROL_CHANNEL, MODE_NOTE, mapping ? 127 : 1), noteOff(CONTROL_CHANNEL, MODE_NOTE));
-
-// In mapping mode every placed card should come back from Live as "mapped". If it doesn't, say so
-// loudly: the board read the card, but nothing was stored.
-const MAPPED_WITHIN_MS = 1500;
-let unconfirmed: { card: number; timer: Timer } | null = null;
-clock.onMapped = (card, slot, row) => {
-  if (unconfirmed?.card === card) { clearTimeout(unconfirmed.timer); unconfirmed = null; }
-  log(`MAPPED card ${card} → ${String.fromCharCode(64 + slot)}${row}`);
-};
-function expectMapped(card: number) {
-  if (!mapping) return;
-  if (unconfirmed) clearTimeout(unconfirmed.timer);
-  unconfirmed = { card, timer: setTimeout(() => {
-    unconfirmed = null;
-    log(`NOT MAPPED: Live didn't confirm card ${card}. Is Live open on the set, with Harmony as its control surface?`);
-  }, MAPPED_WITHIN_MS) };
-}
-sendMode(); // a fresh bridge starts Live in live mode
+// Keys. m: mapping mode on/off. In mapping mode: u undoes the last card; type a location (c5) and
+// Enter to continue mapping from there. Ctrl+C quits (raw mode swallows its signal, so it's here).
+// Live's own mapping mode is kept off: the bridge owns the deck.
+const liveMappingOff = () => midi(noteOn(CONTROL_CHANNEL, MODE_NOTE, 1), noteOff(CONTROL_CHANNEL, MODE_NOTE));
+liveMappingOff();
+let typed = "";
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
-  process.stdin.on("data", (key: Buffer) => {
+  process.stdin.on("data", (key: Buffer) => void (async () => {
     const k = key.toString();
     if (k === "\u0003") return void stop("SIGINT");
-    if (k.toLowerCase() === "m") {
-      mapping = !mapping;
-      sendMode();
-      log(mapping
-        ? "MAPPING MODE: drop cards in label order (A1, A2 ... E10); Live highlights the next clip each time. Click a clip to jump; empty clip slot = unmap. Press m to finish."
-        : "live mode. Save the Live set to keep your mappings.");
+    if (!mapping) {
+      if (k.toLowerCase() === "m") {
+        mapping = true;
+        log(`MAPPING MODE: drop cards in label order. Next: ${deck.nextLocation ?? "none"}. u = undo, type a location + Enter to jump, m = done.`);
+      }
+      return;
     }
-  });
+    if (k === "\r" || k === "\n") {
+      log(deck.jump(typed) ? `Next: ${deck.nextLocation}` : `"${typed}" isn't a location (A1 to E12)`);
+      typed = "";
+    } else if (k === "\u007f") typed = typed.slice(0, -1);
+    else if (k.toLowerCase() === "m" && !typed) {
+      mapping = false;
+      log(`live mode. ${deck.size} cards mapped, saved in mappings.json.`);
+    } else if (k.toLowerCase() === "u" && !typed) {
+      const undone = await deck.undo();
+      log(undone ? `undid card ${undone.card} = ${undone.location}. Next: ${deck.nextLocation}` : "nothing to undo");
+    } else if (/^[a-e0-9]$/i.test(k)) {
+      typed += k;
+      process.stdout.write(`\rjump to: ${typed.toUpperCase()}  `);
+    }
+  })());
 }
-log(`Harmony bridge up. MIDI port "DropMix". Press the big button to wake the board. Press m for mapping mode.`);
+log(`Harmony bridge up. MIDI port "DropMix". ${deck.size} cards mapped. Press the big button to wake the board. Press m to map cards.`);
 
 let buffer = "";
 for await (const chunk of daemon.stdout.pipeThrough(new TextDecoderStream())) {

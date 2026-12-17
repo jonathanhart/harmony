@@ -5,7 +5,10 @@
 #   ch 1 note 36+s  on   -> card placed in slot s: launch row N of track s (global launch quantization)
 #   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized)
 #   ch 1 note 60    on   -> big button: toggle transport
-#   ch 1 note 62    on   -> mapping mode on (velocity >= 64) or off (the bridge's "m" key)
+#   ch 1 note 62    on   -> Live-side mapping mode on (velocity >= 64) or off; the bridge keeps it off
+#   ch 7 note r     on   -> the card about to land on board slot v // 16 is mapped to location
+#                           (slot v % 16, row r + 1), e.g. "E5". The bridge owns the deck
+#                           (mappings.json) and sends this just before the slot's gate note.
 # A track whose name starts with a slot number ("5 Acid", "5 Keys") belongs to that board slot,
 # and a slot can own several tracks; their clips are one list, read down the rows. A set without
 # numbered names maps slot s to track s. Labels are the slot's letter plus the row from 1, so
@@ -51,6 +54,7 @@ SLOTS = 5
 GATE_BASE = 36
 BUTTON_NOTE = 60
 MODE_NOTE = 62
+LOCATION_CHANNEL = 6
 MAPPINGS_KEY = "harmony_card_mappings"  # Song.set_data key: {"card": [track, scene]}
 MAPPINGS_FILE = os.path.join(os.path.expanduser("~"), "Music", "Ableton", "User Library", "Harmony Mappings.json")
 
@@ -94,6 +98,7 @@ class Harmony(ControlSurface):
         self._cards = [None] * SLOTS
         self._next_clip = [0] * SLOTS  # "advance": index into the track's filled clips
         self._slot_track = [None] * SLOTS  # which track each occupied slot launched
+        self._location = [None] * SLOTS  # (slot index, row) the bridge says the next card wants
         self._mapping_mode = False
         self._mappings = self._load_mappings()
         self._full_house = False
@@ -108,7 +113,7 @@ class Harmony(ControlSurface):
         handle = self._c_instance.handle()
         for note in [GATE_BASE + s for s in range(SLOTS)] + [BUTTON_NOTE, MODE_NOTE]:
             Live.MidiMap.forward_midi_note(handle, midi_map_handle, 0, note)
-        for ch in range(1, 1 + SLOTS):
+        for ch in list(range(1, 1 + SLOTS)) + [LOCATION_CHANNEL]:
             for note in range(128):
                 Live.MidiMap.forward_midi_note(handle, midi_map_handle, ch, note)
 
@@ -141,6 +146,10 @@ class Harmony(ControlSurface):
         elif channel == 0 and note == BUTTON_NOTE and on:
             self.song().is_playing = not self.song().is_playing
             self.log_message("Harmony: button -> transport %s" % ("play" if self.song().is_playing else "stop"))
+        elif channel == LOCATION_CHANNEL and on:
+            board, target = velocity // 16, velocity % 16
+            if board < SLOTS and 1 <= target <= SLOTS:
+                self._location[board] = (target - 1, note)
         elif 1 <= channel <= SLOTS and on:
             self._cards[channel - 1] = note
             self.log_message("Harmony: slot %d card %d" % (channel - 1, note))
@@ -345,6 +354,9 @@ class Harmony(ControlSurface):
         return True
 
     def _launch(self, slot):
+        location, self._location[slot] = self._location[slot], None
+        if location is not None:
+            return self._play_location(slot, *location)
         if self._mapping_mode:
             return self._map_card(slot)
         mapped = self._mappings.get(str(self._cards[slot]))
@@ -364,6 +376,19 @@ class Harmony(ControlSurface):
             n = (self._cards[slot] or 0) % len(clips)
         c, t = clips[n]
         self._fire(slot, t, c)
+
+    def _play_location(self, board, target, row):
+        """Play the clip at a location: the row on the target slot's track (or, for a slot spread
+        over several tracks, whichever of them has a clip in that row)."""
+        tracks = list(self.song().tracks)
+        mine = self._slot_tracks(target)
+        holder = next((t for t in mine if row < len(tracks[t].clip_slots) and tracks[t].clip_slots[row].has_clip), None)
+        if holder is None:
+            label = "%s%d" % (chr(ord("A") + target), row + 1)
+            self.show_message("Harmony: %s is empty. Drop a loop there." % label)
+            self.log_message("Harmony: slot %d wants %s, which is empty" % (board, label))
+            return
+        self._fire(board, holder, row)
 
     def _slot_tracks(self, slot):
         """Indices of the tracks a board slot plays: those named "<slot+1> ...", else track slot."""
