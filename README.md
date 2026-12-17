@@ -103,7 +103,13 @@ A location is a slot letter and a row: **A1** is slot 1 (Kicks), row 1, and **E1
 4. To map a single card, type its location (`b3`) and press Enter, then drop it.
 5. Press **m** again to finish.
 
-In live mode, each drop prints `card 12 = A1`, and Live plays whatever clip sits at that location, whichever board slot the card lands in. An empty location shows "A1 is empty" in Live's status bar. Cards you haven't mapped step through their slot's clips instead.
+In live mode, each drop prints `card 12 = A1`, and Live plays whatever clip sits at that location, whichever board slot the card lands in (unless the [own-spot rule](#house-rules) is on). An empty location shows "A1 is empty" in Live's status bar. Cards you haven't mapped step through their slot's clips instead.
+
+### House rules
+
+Limits you choose to play by, switched from the bridge (`src/rules.ts`). Mapping mode ignores them.
+
+- **Own spot** (**r** toggles it, or start with `bun run bridge --own-spot`): a mapped card plays only on the slot its letter names. A B card on slot A stays quiet and dark, and the bridge prints `card 12 = B3: quiet, it's a B card on spot A`. Unmapped cards still play anywhere.
 
 ### The starter pack
 

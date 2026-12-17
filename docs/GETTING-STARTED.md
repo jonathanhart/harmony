@@ -118,6 +118,16 @@ Now each card always plays its own loop, on whichever spot you put it. You don't
 
 **Every deck is different.** Map your own cards. Someone else's mapping won't match yours.
 
+## House rules (optional)
+
+Games are more fun with rules. Here's one you can switch on.
+
+**Own spot:** a card only plays on the spot its label says. An **A** card on spot A plays. A **B** card on spot A stays **quiet**, and its spot stays dark. So you have to find the right card for the right spot, like a puzzle.
+
+- In the **bridge** window, press **r** to turn it on. Press **r** again to turn it off.
+- Or start with it on: `bun run bridge --own-spot`
+- Cards you haven't mapped yet still play anywhere.
+
 ## When something goes wrong
 
 | What you see | What to do |
@@ -127,6 +137,7 @@ Now each card always plays its own loop, on whichever spot you put it. You don't
 | Live doesn't show "Harmony" in Control Surface | Run `live/install-remote-script.sh` again, then **quit and reopen** Live |
 | A card does nothing | Try another spot. Wipe the back of the card. Some old cards stop working; any other DropMix card can take its place |
 | A loop sounds wrong for its card | In mapping mode, type its label (like `b3`), press Return, then drop the card again |
+| A card is quiet and the bridge says `quiet, it's a B card on spot A` | The own-spot rule is on. Move the card to its own spot, or press **r** to turn the rule off |
 | The bridge says `NOT MAPPED` | Every spot already has a card. Type the label you want to replace, press Return, then drop the card |
 
 ## Look after your cards

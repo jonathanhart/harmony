@@ -8,6 +8,7 @@ import {
 } from "./midi-map";
 import { OP_POLL, SLOTS, ctiHex, encodeBrightness, encodeLeds, hexToBytes, parsePoll, type Rgb } from "./protocol";
 import { BeatClock, pulse } from "./pulse";
+import { quietReason, type Rules } from "./rules";
 import { SlotTracker, type SlotChange } from "./slots";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -33,6 +34,8 @@ const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 
 const cards = await Cards.load(`${ROOT}cards.json`);
 const deck = await Deck.load(`${ROOT}mappings.json`);
 let mapping = false; // mapping mode: each dropped card takes the deck's next location
+// House rules you choose to play by (src/rules.ts). r toggles "own spot". --own-spot starts with it on.
+const rules: Rules = { ownSpot: process.argv.includes("--own-spot") };
 // The last location a mapped card asked for, so "x" can flag its loop for replacing.
 let lastPlayed: { card: number; location: string } | null = null;
 const REPLACE_FILE = `${ROOT}loops-to-replace.txt`;
@@ -113,6 +116,14 @@ async function apply(change: SlotChange) {
     }
     const location = deck.locationOf(entry.index);
     const at = location ? parseLocation(location) : null;
+    const quiet = mapping ? null : quietReason(rules, slot, at?.slot ?? null);
+    if (quiet) {
+      // Not on the guest list: no clip, no light. Lifting it clears the slot as usual.
+      log(`  card ${entry.index} = ${location}: quiet, ${quiet}`);
+      midi(noteOff(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot)));
+      slotColour[slot] = null;
+      return pushLights();
+    }
     if (at) {
       if (!mapping) log(`  card ${entry.index} = ${location}`);
       // Only with a gate to follow: Live holds the location until the slot's next launch.
@@ -186,6 +197,7 @@ async function stop(signal: string) {
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => void stop(sig));
 
 // Keys. x (live mode): flag the loop that just played for replacing, in loops-to-replace.txt.
+// r (live mode): the own-spot rule on/off.
 // m: mapping mode on/off. In mapping mode: u undoes the last card; type a location (c5) and
 // Enter to continue mapping from there. Ctrl+C quits (raw mode swallows its signal, so it's here).
 // Live's own mapping mode is kept off: the bridge owns the deck.
@@ -204,6 +216,12 @@ if (process.stdin.isTTY) {
         const before = (await f.exists()) ? await f.text() : "";
         await Bun.write(REPLACE_FILE, before + `${lastPlayed.location}\tcard ${lastPlayed.card}\t${new Date().toISOString()}\n`);
         return log(`flagged ${lastPlayed.location} to replace (${before.split("\n").filter(Boolean).length + 1} so far, in loops-to-replace.txt)`);
+      }
+      if (k.toLowerCase() === "r") {
+        rules.ownSpot = !rules.ownSpot;
+        return log(rules.ownSpot
+          ? "RULE ON: own spot. Cards play only on their own letter's spot; anywhere else they're quiet. r = off."
+          : "rule off: any card plays on any spot.");
       }
       if (k.toLowerCase() === "m") {
         mapping = true;
@@ -227,7 +245,7 @@ if (process.stdin.isTTY) {
     }
   })());
 }
-log(`Harmony bridge up. MIDI port "DropMix". ${deck.size} cards mapped. Press the big button to wake the board. Press m to map cards, x to flag a loop for replacing.`);
+log(`Harmony bridge up. MIDI port "DropMix". ${deck.size} cards mapped. Press the big button to wake the board. Press m to map cards, x to flag a loop for replacing, r for the own-spot rule${rules.ownSpot ? " (on)" : ""}.`);
 
 let buffer = "";
 for await (const chunk of daemon.stdout.pipeThrough(new TextDecoderStream())) {
