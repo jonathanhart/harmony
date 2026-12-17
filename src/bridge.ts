@@ -30,7 +30,10 @@ const PALETTE: Rgb[] = [
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 23), ...a);
 
 const cards = await Cards.load(`${ROOT}cards.json`);
-const tracker = new SlotTracker();
+// The daemon polls back to back, so a lift has to hold this long, not just for one more poll,
+// before the track stops. Placing a card is never delayed.
+const LIFT_CONFIRM_MS = 100;
+const tracker = new SlotTracker(LIFT_CONFIRM_MS);
 const slotColour: (Rgb | null)[] = new Array(SLOTS).fill(null);
 let connected = false;
 

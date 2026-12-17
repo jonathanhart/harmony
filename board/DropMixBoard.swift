@@ -25,7 +25,12 @@ let BTN_STS = uuid(0x0005), IMD_LED = uuid(0x0006), LED_BRT_SEQ = uuid(0x0007), 
 let FIRMWARE = CBUUID(string: "2A26"), BATTERY = CBUUID(string: "2A19")
 // The app enables indications in this order; keep it.
 let SUBSCRIBE_ORDER = [DATA_TX, BTN_STS, OP_STS]
-let POLL_INTERVAL = 0.53   // the original app's cadence
+// The original app polled every 0.53 s. We poll back to back: the next request goes out the
+// moment the last reply lands, so a card is seen one Bluetooth round trip after it's placed.
+// HARMONY_POLL_MS adds a gap between polls if the board ever needs breathing room.
+let POLL_GAP = (Double(ProcessInfo.processInfo.environment["HARMONY_POLL_MS"] ?? "") ?? 0) / 1000
+let POLL_WATCHDOG = 0.25   // restarts polling if it stalls (not yet started, or a reply lost)
+let POLL_STALE = 1.0       // a reply this late is treated as lost
 let POLL_REQUEST = Data([0xA3, 0x1F, 0, 0, 0, 0, 0, 0])   // A3, Tiny read size, all 5 slots
 let CONTINUE = Data([0x60, 0x00])
 
@@ -72,6 +77,8 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var subscribed = 0
     private var pollTimer: Timer?
     private var awaitingReply = false
+    private var pollSentAt: CFAbsoluteTime = 0
+    private var pollStats = (count: 0, totalMs: 0.0, maxMs: 0.0)
     private var fragment = Data()
     private var fragmentOp: UInt8 = 0
 
@@ -147,7 +154,8 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if subscribed < SUBSCRIBE_ORDER.count, let ch = chars[SUBSCRIBE_ORDER[subscribed]] { p.setNotifyValue(true, for: ch); return }
         if let t = chars[LED_TIME] { p.writeValue(Data([0x14]), for: t, type: .withResponse) }
         emit(["ev": "status", "state": "connected"])
-        pollTimer = Timer.scheduledTimer(withTimeInterval: POLL_INTERVAL, repeats: true) { [weak self] _ in self?.poll() }
+        pollTimer = Timer.scheduledTimer(withTimeInterval: POLL_WATCHDOG, repeats: true) { [weak self] _ in self?.watchdog() }
+        poll()
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor ch: CBCharacteristic, error: Error?) {
@@ -160,16 +168,33 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     private func poll() {
         // One request in flight at a time; a fragmented reply finishes before the next poll.
-        guard !awaitingReply, let p = board, let req = chars[REQ_OP] else { return }
+        guard !awaitingReply, !quitting, let p = board, let req = chars[REQ_OP] else { return }
         awaitingReply = true
+        pollSentAt = CFAbsoluteTimeGetCurrent()
         p.writeValue(POLL_REQUEST, for: req, type: .withResponse)
+    }
+
+    private func pollAnswered() {
+        let ms = (CFAbsoluteTimeGetCurrent() - pollSentAt) * 1000
+        pollStats.count += 1; pollStats.totalMs += ms; pollStats.maxMs = max(pollStats.maxMs, ms)
+        if POLL_GAP > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + POLL_GAP) { [weak self] in self?.poll() } }
+        else { DispatchQueue.main.async { [weak self] in self?.poll() } }
+    }
+
+    private func watchdog() {
+        if awaitingReply {
+            guard CFAbsoluteTimeGetCurrent() - pollSentAt > POLL_STALE else { return }
+            emit(["ev": "log", "msg": "poll reply lost, polling again"])
+            awaitingReply = false; fragment = Data(); fragmentOp = 0
+        }
+        poll()
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor ch: CBCharacteristic, error: Error?) {
         if let e = error {
             emit(["ev": "log", "msg": "write \(ch.uuid) failed: \(e)"])
             if ch.uuid == IMD_LED { ledStats.failed += 1 }
-            if ch.uuid == REQ_OP { awaitingReply = false }
+            if ch.uuid == REQ_OP { awaitingReply = false }   // the watchdog polls again
         }
         wrote(ch.uuid)
     }
@@ -201,6 +226,7 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if more, let p = board, let op = chars[OP_STS] { p.writeValue(CONTINUE, for: op, type: .withResponse); return }
         emit(["ev": "frame", "op": Int(fragmentOp), "payload": hex(fragment)])
         fragment = Data(); fragmentOp = 0; awaitingReply = false
+        pollAnswered()
     }
 
     // MARK: commands
@@ -210,8 +236,14 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var inFlight = Set<CBUUID>()
     private var pending: [CBUUID: Data] = [:]
     private var ledStats = (sent: 0, acked: 0, replaced: 0, failed: 0)
-    func reportStats() {
-        guard board != nil, ledStats.sent > 0 || ledStats.replaced > 0 else { return }
+    func reportStats(every seconds: Double) {
+        guard board != nil else { return }
+        if pollStats.count > 0 {
+            let avg = pollStats.totalMs / Double(pollStats.count)
+            emit(["ev": "log", "msg": String(format: "polls %.0f/s, round trip avg %.1f ms max %.1f ms", Double(pollStats.count) / seconds, avg, pollStats.maxMs)])
+        }
+        pollStats = (0, 0, 0)
+        guard ledStats.sent > 0 || ledStats.replaced > 0 else { return }
         emit(["ev": "log", "msg": "leds sent \(ledStats.sent) acked \(ledStats.acked) replaced \(ledStats.replaced) failed \(ledStats.failed) waiting \(inFlight.contains(IMD_LED))"])
         ledStats = (0, 0, 0, 0)
     }
@@ -270,7 +302,7 @@ for sig in [SIGINT, SIGTERM, SIGHUP] {
     signalSources.append(src)
 }
 
-// TODO: temporary diagnostics for the pulse; remove once the lights are confirmed on hardware.
-let statsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in board.reportStats() }
+// TODO: temporary diagnostics for the pulse and poll rate; remove once confirmed on hardware.
+let statsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in board.reportStats(every: 2) }
 
 RunLoop.main.run()

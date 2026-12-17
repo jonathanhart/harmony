@@ -11,17 +11,20 @@ const EMPTY: SlotState = { count: 0, key: 0 };
 const same = (a: SlotState, b: SlotState) => a.count === b.count && a.key === b.key;
 
 /** Turns raw polls into placed / lifted / changed events. A reading with fewer cards than the
- *  stable state must repeat on the next poll before it counts (the RFID read flickers);
- *  more cards or a new card applies immediately; read errors are ignored. */
+ *  stable state must repeat on the next poll, and still hold `liftConfirmMs` after it was first
+ *  seen, before it counts (the RFID read flickers, and at back-to-back polling a flicker can span
+ *  several polls); more cards or a new card applies immediately; read errors are ignored. */
 export class SlotTracker {
   private stable: SlotState[] = Array.from({ length: SLOTS }, () => EMPTY);
-  private pending: (SlotState | null)[] = new Array(SLOTS).fill(null);
+  private pending: ({ state: SlotState; since: number } | null)[] = new Array(SLOTS).fill(null);
+
+  constructor(private liftConfirmMs = 0) {}
 
   get state(): readonly SlotState[] {
     return this.stable;
   }
 
-  update(readings: SlotReading[]): SlotChange[] {
+  update(readings: SlotReading[], now = performance.now()): SlotChange[] {
     const changes: SlotChange[] = [];
     readings.forEach((r, slot) => {
       if (r.error) return;
@@ -30,7 +33,8 @@ export class SlotTracker {
       if (same(next, prev)) { this.pending[slot] = null; return; }
       if (next.count < prev.count) {
         const p = this.pending[slot];
-        if (!p || !same(p, next)) { this.pending[slot] = next; return; }
+        if (!p || !same(p.state, next)) { this.pending[slot] = { state: next, since: now }; return; }
+        if (now - p.since < this.liftConfirmMs) return;
       }
       this.pending[slot] = null;
       this.stable[slot] = next;

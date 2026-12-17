@@ -149,7 +149,7 @@ The board is a Bluetooth LE peripheral named `DropMix M…`. It's built on a CSR
 | `0007` LED_BRT_SEQ | 5 slots × 8 brightness steps (nibbles) |
 | `0008` LED_TIME | Step timing (`0x14`) |
 
-`A3 1F 00 00 00 00 00 00` polls all five slots. The reply carries five card counts (bit 7 = read error) and five big-endian 16-bit values, one per slot: the XOR of the stacked cards' type IDs, which is just the card's ID when there's one card. Board slot *i* is game slot 4−*i*. The app polls about every 0.53 s. `board/DropMixBoard.swift` and `src/protocol.ts` are the reference.
+`A3 1F 00 00 00 00 00 00` polls all five slots. The reply carries five card counts (bit 7 = read error) and five big-endian 16-bit values, one per slot: the XOR of the stacked cards' type IDs, which is just the card's ID when there's one card. Board slot *i* is game slot 4−*i*. The app polled about every 0.53 s. Harmony polls back to back, sending the next request as soon as the last reply lands, and logs the poll rate and round trip every 2 s. Set `HARMONY_POLL_MS` to add a gap between polls. `board/DropMixBoard.swift` and `src/protocol.ts` are the reference.
 
 ## Troubleshooting
 

@@ -70,6 +70,31 @@ describe("SlotTracker", () => {
     expect(changes).toEqual([{ type: "placed", slot: 0, state: { count: 1, key: 0xfc7f } }]);
   });
 
+  test("at fast polling a lift must also hold for the confirm window", () => {
+    const t = new SlotTracker(100);
+    t.update(poll(TWO_CARDS), 0);
+    expect(t.update(poll(ONE_LIFTED), 10)).toEqual([]);
+    expect(t.update(poll(ONE_LIFTED), 40)).toEqual([]);
+    expect(t.update(poll(ONE_LIFTED), 80)).toEqual([]);
+    const changes = t.update(poll(ONE_LIFTED), 115);
+    expect(changes).toEqual([{ type: "lifted", slot: 3, previous: { count: 1, key: 0xfc7f } }]);
+  });
+
+  test("a multi-poll flicker shorter than the window is ignored", () => {
+    const t = new SlotTracker(100);
+    t.update(poll(TWO_CARDS), 0);
+    t.update(poll(ONE_LIFTED), 10);
+    t.update(poll(ONE_LIFTED), 40);
+    expect(t.update(poll(TWO_CARDS), 70)).toEqual([]);
+    expect(t.update(poll(ONE_LIFTED), 100)).toEqual([]);   // the window starts over
+    expect(t.state[3]).toEqual({ count: 1, key: 0xfc7f });
+  });
+
+  test("placing is never delayed", () => {
+    const t = new SlotTracker(100);
+    expect(t.update(poll(TWO_CARDS), 0).map((c) => c.type)).toEqual(["placed", "placed"]);
+  });
+
   test("read errors never produce events", () => {
     const t = new SlotTracker();
     t.update(poll(TWO_CARDS));
