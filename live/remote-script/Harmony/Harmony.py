@@ -2,8 +2,9 @@
 #
 # Listens on the "DropMix" MIDI port written by the Harmony bridge (src/bridge.ts):
 #   ch 2+s note N   on   -> card number N is in slot s (sent just before the slot's gate note)
-#   ch 1 note 36+s  on   -> card placed in slot s: launch row N of track s (global launch quantization)
-#   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized)
+#   ch 1 note 36+s  on   -> card placed in slot s: launch row N of track s (global launch quantization,
+#                           with a grace window just after each bar line; see GRACE_BEATS)
+#   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized, same grace)
 #   ch 1 note 60    on   -> big button: toggle transport
 #   ch 1 note 62    on   -> Live-side mapping mode on (velocity >= 64) or off; the bridge keeps it off
 #   ch 7 note r     on   -> the card about to land on board slot v // 16 is mapped to location
@@ -72,6 +73,14 @@ STATE_REFRESH_TICKS = 20
 
 CLIP_CHOICE = "advance"
 
+# Late-drop grace. You drop a card ON the one, but by the time the board has read it the bar has
+# already begun, so plain launch quantization makes it wait a whole extra bar. A card that lands
+# within GRACE_BEATS after a bar line counts as meant for that bar: it starts at once, partway
+# into the loop, exactly where it would be had it launched on the line, so it's in phase. A card lifted within the grace stops at once for the same reason. LEAD_MS is how long
+# Live takes to start a clip fired from here; the "grace" log lines measure it (aim for err ~0).
+GRACE_BEATS = 0.5
+LEAD_MS = 1.5  # measured: 10 ms put grace starts 8.5 ms early
+
 # The in-key lines are written in C minor, so Pitch's value names the key.
 KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -101,6 +110,10 @@ EFFECTS = {
               {"Frequency": ("~", 110), "Resonance": ("~", 70), "Env. Modulation": ("~", 35),
                "Env. Attack": 0.02, "Env. Release": ("~", 180), "LFO Amount": 0.1, "LFO Sync": 1.0}),
              ("audio_effects", ["Saturator"], "Saturator", {"Drive": ("~", 3)})],
+    # Bass: the sub lines sit around 41-55 Hz, below what headphones and laptop speakers play, so
+    # on most systems slot D sounded like nothing. Clipping it adds harmonics an octave and more up
+    # (82-165 Hz) that any speaker plays, while the sub underneath still shakes a club system.
+    "Bass": [("audio_effects", ["Saturator"], "Saturator", {"Drive": ("~", 12), "Output": ("~", -6)})],
 }
 # Instrument settings after loading. A number is a fraction of the knob's range; ("=", v) sets the raw
 # value; ("~", n) turns the knob until Live displays n in the knob's own units (ms, dB, Hz, %).
@@ -124,6 +137,7 @@ class Harmony(ControlSurface):
         self._full_house = False
         self._key_params = []
         self._preset_tries = 0
+        self._pending_start = {}  # (track, row) -> (slot, its real start marker, the bar it belongs to, ticks waited)
         self.log_message("Harmony: loaded")
         self.show_message("Harmony: DropMix connected")
 
@@ -187,6 +201,8 @@ class Harmony(ControlSurface):
                 self._send_midi((CC | STATE_CHANNEL, STATE_CC_BASE + slot, state))
                 sent[slot] = state
         self._sent_states = sent
+        if self._pending_start:
+            self._restore_starts()
         if not self._key_params and self._state_ticks == 0:
             self._watch_key()
         if self._preset_tries < PRESET_LOAD_TRIES and self._state_ticks == 10:
@@ -444,12 +460,81 @@ class Harmony(ControlSurface):
         self._slot_track[slot] = t
         clip_slot = tracks[t].clip_slots[c]
         self._watch(slot, clip_slot.clip)
-        clip_slot.fire()
         song = self.song()
+        if not self._fire_late(slot, clip_slot, (t, c)):
+            clip_slot.fire()
         if not song.is_playing:
             song.is_playing = True
         self.show_message("Harmony: %s  %s" % (self._label(t, c), clip_slot.clip.name))
         self.log_message("Harmony: slot %d launch %s '%s' at beat %.3f" % (slot, self._label(t, c), clip_slot.clip.name, song.current_song_time))
+        return True
+
+    def _restore_starts(self):
+        """Put back the start marker of each grace-launched clip once it's playing (Live calls
+        update_display every ~100 ms; the clip started within milliseconds of firing). Also logs
+        how far the clip is from where it would be had it launched on the bar: tune LEAD_MS by it."""
+        tracks = list(self.song().tracks)
+        for key, (slot, start, bar, waited) in list(self._pending_start.items()):
+            t, c = key
+            clip_slot = tracks[t].clip_slots[c] if t < len(tracks) and c < len(tracks[t].clip_slots) else None
+            clip = clip_slot.clip if clip_slot is not None and clip_slot.has_clip else None
+            if clip is not None and not clip.is_playing and waited < 10:
+                self._pending_start[key] = (slot, start, bar, waited + 1)
+                continue
+            del self._pending_start[key]
+            if clip is None:
+                continue
+            clip.start_marker = start
+            if clip.is_playing:
+                song = self.song()
+                ahead = song.current_song_time - bar
+                if clip.looping:
+                    ahead = start + ahead
+                    length = clip.loop_end - clip.loop_start
+                    while ahead >= clip.loop_end:
+                        ahead -= length
+                    err = clip.playing_position - ahead
+                else:
+                    err = clip.playing_position - start - ahead
+                self.log_message("Harmony: slot %d grace start, err %+.1f ms" % (slot, err * 60000.0 / song.tempo))
+
+    def _bar_beats(self):
+        song = self.song()
+        return song.signature_numerator * 4.0 / song.signature_denominator
+
+    def _late(self):
+        """Beats since the last bar line, or None when the transport is stopped."""
+        song = self.song()
+        return song.current_song_time % self._bar_beats() if song.is_playing else None
+
+    def _now(self, action):
+        """Run a launch or stop unquantized, then put the set's quantization back."""
+        song = self.song()
+        q = song.clip_trigger_quantization
+        song.clip_trigger_quantization = Live.Song.Quantization.q_no_q
+        try:
+            action()
+        finally:
+            song.clip_trigger_quantization = q
+
+    def _fire_late(self, slot, clip_slot, key):
+        """Start a clip that arrived just after the bar line, in phase. False to launch normally."""
+        late = self._late()
+        clip = clip_slot.clip
+        if late is None or late >= GRACE_BEATS or not (clip.is_midi_clip or clip.warping):
+            return False
+        song = self.song()
+        lead = LEAD_MS / 1000.0 * song.tempo / 60.0
+        offset = late + lead
+        # A clip re-fired before its marker was put back: start from its real marker, not the shifted one.
+        start = self._pending_start[key][1] if key in self._pending_start else clip.start_marker
+        if clip.looping and start + offset >= clip.loop_end:
+            return False
+        # Start the clip partway in, then put its start marker back once it's playing.
+        clip.start_marker = start + offset
+        self._pending_start[key] = (slot, start, song.current_song_time - late, 0)
+        self._now(clip_slot.fire)
+        self.log_message("Harmony: slot %d grace launch, %.3f beats after the bar" % (slot, late))
         return True
 
     def _launch(self, slot):
@@ -533,5 +618,10 @@ class Harmony(ControlSurface):
                 continue
             track = tracks[i]
             if track.playing_slot_index >= 0 or track.fired_slot_index >= 0:
-                track.stop_all_clips()
-                self.log_message("Harmony: slot %d stop %s" % (slot, track.name))
+                late = self._late()
+                if late is not None and late < GRACE_BEATS and track.playing_slot_index >= 0:
+                    self._now(track.stop_all_clips)
+                    self.log_message("Harmony: slot %d stop %s now, %.3f beats after the bar" % (slot, track.name, late))
+                else:
+                    track.stop_all_clips()
+                    self.log_message("Harmony: slot %d stop %s" % (slot, track.name))
