@@ -115,7 +115,7 @@ A slot can own several tracks: any track whose name starts with the slot's numbe
 
 **Everything stays in key.** Slot D and slot E are written in C minor and play through Live's Scale device (C minor) and then Pitch. Turn any one of their Pitch knobs and Harmony moves the rest with it; the status bar shows the key, e.g. "Harmony: key D minor". Anything you play into those tracks by hand is pulled into the scale too.
 
-**Make your own.** The patterns live in `src/tools/drums.ts` and `src/tools/keyed.ts`, one readable line each. Rebuild with `bun run starter [out-dir] [tempo] [key]`, for example `bun run starter "live/My Set" 128 D`. `bun run loops` builds the same set with slot 2 as audio percussion loops from your own Core Library; that one stays on your machine.
+**Make your own.** The patterns live in `src/tools/drums.ts` and `src/tools/keyed.ts`, one readable line each. Rebuild with `bun run starter [out-dir] [tempo] [key]`, for example `bun run starter "live/My Set" 128 D`. `bun run loops` builds the same set into `live/Harmony Loops Project/`, a local working copy git ignores, so your own mappings never touch the shared one.
 
 ### 5. Optional: generate a beat-matched set
 
