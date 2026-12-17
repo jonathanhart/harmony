@@ -5,11 +5,11 @@
 //   B  2 Hats        4 hat, snare and clap grooves, 909 Core Kit           (drums.ts)
 //   C  3 Percussion  4 hand-percussion grooves, Percussion Core Kit       (drums.ts)
 //   D  4 Bass        8 sub basslines, Sub808Bass                           (keyed.ts)
-//   E  5 Acid        the wildcard: three tracks whose clips interleave down the rows,
+//   E  5 Acid        the 10-clip wildcard: three tracks whose clips interleave down the rows,
 //      5 Keys        so a card on slot E steps acid (Muugy), keys (Analog Stab), lead (Soover)
 //      5 Lead                                                             (keyed.ts)
 //
-// That's 28 rows' worth of clips, one per card. A track's leading number is its board slot; the
+// That's 30 clips, one per card in a 30-card deck. A track's leading number is its board slot; the
 // Harmony control surface launches a slot's clips across every track that carries its number.
 // Labels read "letter of the slot + row from 1", so E3 is slot E, row 3, whichever E track holds it.
 //
@@ -66,9 +66,9 @@ function interleave(...groups: Line[][]): (Line | undefined)[][] {
   return rows;
 }
 const [acid, keys, lead] = interleave(
-  pick(ACID_LINES, ["Acid One", "Squelch Stairs", "Rubber Band"]),
+  pick(ACID_LINES, ["Acid One", "Squelch Stairs", "Rubber Band", "Hooky"]),
   pick(LOOP_LINES, ["Dub Chords", "Detroit Stabs", "Chord Pump"]),
-  pick(LEAD_LINES, ["Bleep Call", "Space Hook"]),
+  pick(LEAD_LINES, ["Bleep Call", "Space Hook", "Minor Arp"]),
 );
 const TRACKS: Track[] = [
   { slot: 1, name: "Kicks", colour: 1, keyed: false, rows: column(KICK_LINES) },

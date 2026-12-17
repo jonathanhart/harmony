@@ -99,7 +99,7 @@ In live mode, a mapped card plays its clip on its track, whichever slot it lands
 
 ### The starter pack
 
-`live/Harmony Starter Pack/Harmony Starter.als` is a ready-to-play set at 124 BPM in A minor: 28 loops, one per card in a typical deck, across the five board slots. Built on Live 10.1 Standard.
+`live/Harmony Starter Pack/Harmony Starter.als` is a ready-to-play set at 124 BPM in A minor: 30 loops, one per card in a 30-card deck, across the five board slots. Built on Live 10.1 Standard.
 
 | Slot | Track | What's on it | Sound |
 |---|---|---|---|
@@ -107,7 +107,7 @@ In live mode, a mapped card plays its clip on its track, whichever slot it lands
 | B | 2 Hats | 4 grooves of hats, snares, claps, rim and ride | 909 Core Kit |
 | C | 3 Percussion | 4 hand-percussion grooves: congas, shaker and clave, bongos and tambourine, Latin house | Percussion Core Kit |
 | D | 4 Bass | 8 sub basslines: offbeat house, rolling, pulse, garage, deep walk, long hold, stepper, syncopated | Sub808Bass |
-| E | 5 Acid, 5 Keys, 5 Lead | The wildcard: 8 clips that take turns across three synths, acid, chord stabs and leads | Muugy, Analog Stab, Soover |
+| E | 5 Acid, 5 Keys, 5 Lead | The wildcard: 10 clips that take turns across three synths, acid, chord stabs and leads | Muugy, Analog Stab, Soover |
 
 A slot can own several tracks: any track whose name starts with the slot's number belongs to it, and the slot's clips are read down the rows across all of them. That's how slot E mixes three synths. Print the label sheet beside the set (`Harmony Starter labels.html`), or make one for any set with `bun run labels <set.als>`.
 
