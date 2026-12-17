@@ -3,3 +3,4 @@ board/dropmix-board
 live/**/Samples/
 live/**/Backup/
 live/*Project/
+*.before-*.json

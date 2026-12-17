@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "loops": "bun run src/tools/make-loop-set.ts",
     "starter": "bun run src/tools/make-loop-set.ts --starter",
-    "labels": "bun run src/tools/labels.ts"
+    "labels": "bun run src/tools/labels.ts",
+    "fresh-deck": "bun run src/tools/fresh-deck.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

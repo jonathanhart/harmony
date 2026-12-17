@@ -8,6 +8,8 @@ A ridiculous project where I turn DropMix into an Ableton Live controller.
 
 Harmony talks to the board directly from a Mac and turns it into a clip launcher for Ableton Live. Drop a card in a slot and that track's clip comes in on the next bar. Lift the card and the track drops out on the bar. Press the big button to start or stop the transport.
 
+**New here? Start with [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).** It's step by step, in plain words, with no music or coding experience needed. The rest of this page is the detail.
+
 ```
 DropMix board ──BLE──▶ board daemon (Swift) ──JSON──▶ bridge (TypeScript/bun) ──MIDI "DropMix"──▶ Harmony control surface (Live)
    cards, button          CoreBluetooth + CoreMIDI        protocol, debounce, lights          launches / stops clips on the bar
@@ -34,7 +36,10 @@ cd harmony
 bun install
 bun run build:board        # compiles board/dropmix-board
 bun test                   # protocol + slot-tracking tests against frames captured from a real board
+bun run fresh-deck         # set aside the repo's card list and mappings, so your deck starts empty
 ```
+
+The repo ships the author's own `cards.json` and `mappings.json`. DropMix cards of the same design report the same ID on every board, so without `fresh-deck` your cards could pick up someone else's mapping.
 
 ### 2. Connect the board
 
@@ -52,7 +57,8 @@ You should see:
 ```
 board name: DropMix M081DFF
 board connected
-slot 2: placed 7C0A → note 4 on ch 4 [new card]
+slot 2: placed 7C0A → card 4 [new card]
+  card 4 isn't mapped: steps through slot 3's clips
 ```
 
 Put cards down and lift them. Every change is logged. Each new card is given a permanent number in `cards.json`.
@@ -175,6 +181,9 @@ Everything goes out on the virtual port **DropMix**. Slots are numbered 0–4 fr
 | ch 2+slot, note = card number | Which card was placed (numbers come from `cards.json`), sent as a short trigger |
 | ch 1, note 60 | Big button |
 | ch 1, note 61 | Motion sensor |
+| ch 7, note = row − 1, velocity = board slot × 16 + location slot | Where a mapped card wants to play (e.g. `D5`), sent just before its slot's gate note |
+| ch 1, note 62 | Live's own mapping mode, kept off by the bridge (velocity 1). Mapping lives in the bridge |
+| From Live: ch 16, CC 20+slot | Each slot's clip state (0 stopped, 1 queued, 2 playing), for the lights |
 
 You can skip the control surface and MIDI-map these by hand. If you do, turn on **Remote** for Input: DropMix in Live's Link MIDI settings. It's the small third box on that row.
 
