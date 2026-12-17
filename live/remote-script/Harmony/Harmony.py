@@ -94,12 +94,12 @@ PRESETS = {
 EFFECTS = {
     "Kicks": [("audio_effects", ["Drum Buss"], "DrumBuss",
                {"Drive": 0.35, "Crunch": 0.25, "Transients": 0.75, "Boom Amt": 0.45, "Compressor On": 1.0})],
-    # Acid: a low, resonant filter that accents kick open (envelope follower) and a slow synced
-    # sweep, then grit.
+    # Acid: bubbly, not screaming. Low resonance; the envelope follower pops the filter open on
+    # each note and lets it close fast, accents popping wider; a gentle synced sweep; light grit.
     "Acid": [("audio_effects", ["Auto Filter"], "AutoFilter",
-              {"Frequency": ("~", 300), "Resonance": ("~", 75), "Env. Modulation": 0.8, "Env. Attack": 0.02,
-               "Env. Release": ("~", 120), "LFO Amount": 0.2, "LFO Sync": 1.0}),
-             ("audio_effects", ["Saturator"], "Saturator", {"Drive": ("~", 6)})],
+              {"Frequency": ("~", 450), "Resonance": ("~", 25), "Env. Modulation": ("~", 60),
+               "Env. Attack": 0.02, "Env. Release": ("~", 50), "LFO Amount": 0.1, "LFO Sync": 1.0}),
+             ("audio_effects", ["Saturator"], "Saturator", {"Drive": ("~", 3)})],
 }
 # Instrument settings after loading. A number is a fraction of the knob's range; ("=", v) sets the raw
 # value; ("~", n) turns the knob until Live displays n in the knob's own units (ms, dB, Hz, %).
@@ -232,6 +232,7 @@ class Harmony(ControlSurface):
             if any(d.type == Live.Device.DeviceType.instrument for d in track.devices):
                 if self._load_effect(track, name):
                     return
+                self._retune(track, name)
                 continue
             browser = Live.Application.get_application().browser
             root, path = PRESETS[name]
@@ -249,6 +250,19 @@ class Harmony(ControlSurface):
             self.show_message("Harmony: %s loaded onto %s. Save the set to keep it." % (path[-1], track.name))
             return
         self._preset_tries = PRESET_LOAD_TRIES  # every track has its instrument
+
+    def _retune(self, track, name):
+        """Apply the current settings to devices a saved set already holds, once per session, so
+        tuning a sound only needs Live reopened."""
+        tuned = getattr(self, "_tuned", set())
+        if track.name in tuned:
+            return
+        tuned.add(track.name)
+        self._tuned = tuned
+        instrument = next((d for d in track.devices if d.type == Live.Device.DeviceType.instrument), None)
+        self._apply(instrument, INSTRUMENT_SETTINGS.get(name, {}))
+        for _, _, class_name, settings in EFFECTS.get(name, []):
+            self._apply(next((d for d in track.devices if d.class_name == class_name), None), settings)
 
     def _load_effect(self, track, name):
         """Load the first of the track's EFFECTS it doesn't have yet. True if one was loaded."""
