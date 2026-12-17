@@ -33,6 +33,9 @@ const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 
 const cards = await Cards.load(`${ROOT}cards.json`);
 const deck = await Deck.load(`${ROOT}mappings.json`);
 let mapping = false; // mapping mode: each dropped card takes the deck's next location
+// The last location a mapped card asked for, so "x" can flag its loop for replacing.
+let lastPlayed: { card: number; location: string } | null = null;
+const REPLACE_FILE = `${ROOT}loops-to-replace.txt`;
 // The daemon polls back to back, so a lift has to hold this long, not just for one more poll,
 // before the track stops. Placing a card is never delayed.
 const LIFT_CONFIRM_MS = 100;
@@ -113,7 +116,7 @@ async function apply(change: SlotChange) {
     if (at) {
       if (!mapping) log(`  card ${entry.index} = ${location}`);
       // Only with a gate to follow: Live holds the location until the slot's next launch.
-      if (change.type === "placed") midi(...locationMessage(slot, at.slot, at.row));
+      if (change.type === "placed") { midi(...locationMessage(slot, at.slot, at.row)); lastPlayed = { card: entry.index, location: location! }; }
     } else if (!mapping) log(`  card ${entry.index} isn't mapped: steps through slot ${slot + 1}'s clips`);
     // Card-specific note first, slot gate LAST: Ableton MIDI-learns the last Note On it hears,
     // so dropping a card in Map mode binds the slot (any card), not this one card.
@@ -182,7 +185,8 @@ async function stop(signal: string) {
 }
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => void stop(sig));
 
-// Keys. m: mapping mode on/off. In mapping mode: u undoes the last card; type a location (c5) and
+// Keys. x (live mode): flag the loop that just played for replacing, in loops-to-replace.txt.
+// m: mapping mode on/off. In mapping mode: u undoes the last card; type a location (c5) and
 // Enter to continue mapping from there. Ctrl+C quits (raw mode swallows its signal, so it's here).
 // Live's own mapping mode is kept off: the bridge owns the deck.
 const liveMappingOff = () => midi(noteOn(CONTROL_CHANNEL, MODE_NOTE, 1), noteOff(CONTROL_CHANNEL, MODE_NOTE));
@@ -194,6 +198,13 @@ if (process.stdin.isTTY) {
     const k = key.toString();
     if (k === "\u0003") return void stop("SIGINT");
     if (!mapping) {
+      if (k.toLowerCase() === "x") {
+        if (!lastPlayed) return log("nothing to flag yet: drop a mapped card first");
+        const f = Bun.file(REPLACE_FILE);
+        const before = (await f.exists()) ? await f.text() : "";
+        await Bun.write(REPLACE_FILE, before + `${lastPlayed.location}\tcard ${lastPlayed.card}\t${new Date().toISOString()}\n`);
+        return log(`flagged ${lastPlayed.location} to replace (${before.split("\n").filter(Boolean).length + 1} so far, in loops-to-replace.txt)`);
+      }
       if (k.toLowerCase() === "m") {
         mapping = true;
         log(`MAPPING MODE: drop cards in label order. Next: ${deck.nextLocation ?? "none"}. u = undo, type a location + Enter to jump, m = done.`);
@@ -216,7 +227,7 @@ if (process.stdin.isTTY) {
     }
   })());
 }
-log(`Harmony bridge up. MIDI port "DropMix". ${deck.size} cards mapped. Press the big button to wake the board. Press m to map cards.`);
+log(`Harmony bridge up. MIDI port "DropMix". ${deck.size} cards mapped. Press the big button to wake the board. Press m to map cards, x to flag a loop for replacing.`);
 
 let buffer = "";
 for await (const chunk of daemon.stdout.pipeThrough(new TextDecoderStream())) {

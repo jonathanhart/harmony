@@ -28,8 +28,8 @@ test("sub lines stay in the sub register", () => {
 });
 
 test("slot A is kicks and nothing else; slot B never kicks", () => {
-  expect(KICK_LINES.length).toBe(4);
-  expect(HAT_LINES.length).toBe(4);
+  expect(KICK_LINES.length).toBe(12);
+  expect(HAT_LINES.length).toBe(12);
   const kicks: number[] = KICK_PADS;
   for (const l of KICK_LINES) for (const n of l.notes) expect(kicks).toContain(n.pitch);
   for (const l of HAT_LINES) for (const n of l.notes) expect(kicks).not.toContain(n.pitch);

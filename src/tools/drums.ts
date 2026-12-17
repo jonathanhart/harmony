@@ -24,6 +24,14 @@ export const KICKS: [string, Partial<Record<Voice, string>>][] = [
   ["Hard 909", { kick909: "X...X...X...X..." }],
   ["Ghost Kick", { kick: "x...x...x...x..o" + "x...x...x..ox..." }],
   ["Broken Kick", { kick: "x..x..x...x..x.." }],
+  ["Double Tap", { kick: "x...x...x...x.x." }],
+  ["Pickup", { kick: "x...x...x..xx..." }],
+  ["Half Time Kick", { kick: "x.......x......." }],
+  ["Pre Kick", { kick909: "X...X...X...X..x" }],
+  ["Garage Skip", { kick: "x..x..x...x....." }],
+  ["Two Step", { kick: "x.........x....." + "x.........x..x.." }],
+  ["Rolling Fill", { kick: FOUR + "x...x...x.x.xxxx" }],
+  ["Stomp", { kick909: "X...x...X...x..." , kick: "..........o....." }],
 ];
 
 export const HATS_SNARES: [string, Partial<Record<Voice, string>>][] = [
@@ -31,6 +39,14 @@ export const HATS_SNARES: [string, Partial<Record<Voice, string>>][] = [
   ["Sixteenths and Snare", { closed: "oxoxoxoxoxoxoxox", snare: "....x.......x..." }],
   ["Shuffle and Rim", { closed: "x.xx..x.x.xx..x.", open: "..x...x...x...x.", rim: "...x.....x....x." }],
   ["Ride and Clap Roll", { ride: "x.x.x.x.x.x.x.x." + "x.x.x.x.x.x.x.x.", clap: "....x.......x..." + "....x.......x.xx" }],
+  ["Eighth Hats", { closed: "x.x.x.x.x.x.x.x." }],
+  ["Techno Tick", { closed: "..x...x...x...x.", open: "......x.......x." }],
+  ["Driving Sixteenths", { closed: "xoooxoooxoooxooo", open: "..x...x...x...x." }],
+  ["Gallop Hats", { closed: ".xx..xx..xx..xx.", clap: "....x.......x..." }],
+  ["Minimal Tick", { closed: "....x.......x...", rim: "......x.......x." }],
+  ["Ride Out", { ride: "x.x.x.x.x.x.x.x.", open: "..x...x...x...x." }],
+  ["Snare Roll Up", { closed: "x.x.x.x.x.x.x.x." + "x.x.x.x.x.x.x.x.", snare: "....x.......x..." + "....x...x.x.xxxx" }],
+  ["Clap Stack", { clap: "....x.......x...", snare: "....x.......x..x", open: "..x...x...x...x." }],
 ];
 
 export const PERCUSSION: [string, Partial<Record<PercVoice, string>>][] = [

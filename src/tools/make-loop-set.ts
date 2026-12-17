@@ -12,7 +12,8 @@
 //      5 Keys        so a card on slot E steps acid (Muugy), keys (Analog Stab), lead (Soover)
 //      5 Lead                                                             (keyed.ts)
 //
-// That's 30 clips, one per card in a 30-card deck. A track's leading number is its board slot; the
+// The starter pack holds 30 clips, one per card in a 30-card deck; without --starter every
+// location A1..E12 is filled. A track's leading number is its board slot; the
 // Harmony control surface launches a slot's clips across every track that carries its number.
 // Labels read "letter of the slot + row from 1", so E3 is slot E, row 3, whichever E track holds it.
 //
@@ -70,18 +71,30 @@ function interleave(...groups: Line[][]): (Line | undefined)[][] {
   }
   return rows;
 }
-const [acid, keys, lead] = interleave(
-  pick(ACID_LINES, ["Acid One", "Squelch Stairs", "Rubber Band", "Hooky"]),
-  pick(LOOP_LINES, ["Dub Chords", "Detroit Stabs", "Chord Pump"]),
-  pick(LEAD_LINES, ["Bleep Call", "Space Hook", "Minor Arp"]),
-);
+// The starter pack is a 30-card deck; your own loops set fills every location, A1 to E12.
+const [acid, keys, lead] = starter
+  ? interleave(
+    pick(ACID_LINES, ["Acid One", "Squelch Stairs", "Rubber Band", "Hooky"]),
+    pick(LOOP_LINES, ["Dub Chords", "Detroit Stabs", "Chord Pump"]),
+    pick(LEAD_LINES, ["Bleep Call", "Space Hook", "Minor Arp"]))
+  : interleave(
+    pick(ACID_LINES, ["Acid One", "Squelch Stairs", "Rubber Band", "Hooky"]),
+    pick(LOOP_LINES, ["Dub Chords", "Detroit Stabs", "Chord Pump", "Pluck Arp"]),
+    pick(LEAD_LINES, ["Bleep Call", "Space Hook", "Minor Arp", "Echo Steps"]));
+const FULL = 12;
 const BLANK_TRACKS: Track[] = ["Kicks", "Hats", "Percussion", "Bass", "Wildcard"].map((name, i) => (
   { slot: i + 1, name, colour: [1, 13, 5, 17, 25][i]!, keyed: false, rows: [], audio: true }));
 const TRACKS: Track[] = blank ? BLANK_TRACKS : [
-  { slot: 1, name: "Kicks", colour: 1, keyed: false, rows: column(KICK_LINES) },
-  { slot: 2, name: "Hats", colour: 13, keyed: false, rows: column(HAT_LINES) },
-  { slot: 3, name: "Percussion", colour: 5, keyed: false, rows: pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House"]) },
-  { slot: 4, name: "Bass", colour: 17, keyed: true, rows: pick(SUB_LINES, ["Offbeat House", "Rolling Sub", "Sub Pulse", "Garage Bounce", "Deep Walk", "Long Hold", "Stepper", "Syncopated Sub"]) },
+  { slot: 1, name: "Kicks", colour: 1, keyed: false, rows: KICK_LINES.slice(0, starter ? 4 : FULL) },
+  { slot: 2, name: "Hats", colour: 13, keyed: false, rows: HAT_LINES.slice(0, starter ? 4 : FULL) },
+  { slot: 3, name: "Percussion", colour: 5, keyed: false, rows: starter
+    ? pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House"])
+    : pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House", "Shaker Sixteenths", "Bongo Chatter",
+      "Cowbell Disco", "Tambourine Lift", "Afro Roll", "Clave Son", "Wood Block Tick", "Full Percussion"]) },
+  { slot: 4, name: "Bass", colour: 17, keyed: true, rows: starter
+    ? pick(SUB_LINES, ["Offbeat House", "Rolling Sub", "Sub Pulse", "Garage Bounce", "Deep Walk", "Long Hold", "Stepper", "Syncopated Sub"])
+    : pick(SUB_LINES, ["Offbeat House", "Rolling Sub", "Sub Pulse", "Garage Bounce", "Deep Walk", "Long Hold", "Stepper", "Syncopated Sub",
+      "Dub Steps", "Offbeat Pairs", "Disco Octaves", "Minimal Thump"]) },
   { slot: 5, name: "Acid", colour: 25, keyed: true, rows: acid! },
   { slot: 5, name: "Keys", colour: 24, keyed: true, rows: keys! },
   { slot: 5, name: "Lead", colour: 23, keyed: true, rows: lead! },
