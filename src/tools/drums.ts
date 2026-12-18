@@ -19,23 +19,16 @@ type PercVoice = keyof typeof PERC_PADS;
 const VELOCITY: Record<string, number> = { X: 127, x: 100, o: 60 };
 
 const FOUR = "x...x...x...x...";
-// Slot A is the floor, and nothing on it is whimpy: every hit is full velocity, all four beats of
-// every bar, mostly with both 909 kicks layered for weight. Variations only add hits (pickups,
-// doubles, rolls) on top. The Harmony control surface puts Drum Buss after the kit for punch.
+// Slot A is one kick, the one that's "perfect for my vibe" (2026-12-17): a tuned-kick pickup on the
+// last 16th over a plain 909 four on the floor, through Drum Buss. Every A row plays it, so any A card
+// you grab is the right one, except A1: the same kick, straight. (Earlier variations, gallops and ghosts, are in git history.)
 const FLOOR = "X...X...X...X...";
+const THE_KICK: Partial<Record<Voice, string>> = { kick: "X...X...X...X..X", kick909: FLOOR };
+// A1 is the same two kicks as a straight four, no pickup, for when the gallop is too much.
+const STRAIGHT: Partial<Record<Voice, string>> = { kick: FLOOR, kick909: FLOOR };
 export const KICKS: [string, Partial<Record<Voice, string>>][] = [
-  ["Floor", { kick: FLOOR, kick909: FLOOR }],
-  ["Hard 909", { kick909: FLOOR }],
-  ["Tuned 909", { kick: FLOOR }],
-  ["Pickup", { kick: "X...X...X...X..X", kick909: FLOOR }],
-  ["Double Four", { kick: "X...X...X...X.X.", kick909: FLOOR }],
-  ["Gallop Out", { kick: "X...X...X...X.XX", kick909: FLOOR }],
-  ["Eighth Pound", { kick909: FLOOR, kick: "X.X.X.X.X.X.X.X." }],
-  ["Push", { kick: "X...X...X..XX...", kick909: FLOOR }],
-  ["Swing Thump", { kick: "X...X..XX...X..X", kick909: FLOOR }],
-  ["Roll In", { kick: FLOOR + "X...X...X.X.XXXX", kick909: FLOOR + FLOOR }],
-  ["Big Room", { kick: FLOOR + "X...X...X...XXXX", kick909: FLOOR + FLOOR }],
-  ["Stomp", { kick: FLOOR + "X...X...X.X.X.X.", kick909: FLOOR + FLOOR }],
+  ["Floor", STRAIGHT],
+  ...Array.from({ length: 11 }, (): [string, Partial<Record<Voice, string>>] => ["Pickup", THE_KICK]),
 ];
 
 export const HATS_SNARES: [string, Partial<Record<Voice, string>>][] = [
@@ -72,6 +65,38 @@ export const PERCUSSION: [string, Partial<Record<PercVoice, string>>][] = [
   ["Full Percussion", { congaLow: "x.....x.....x...", congaHigh: "...x.x.....x.x..", shaker: "oxoxoxoxoxoxoxox", cowbell: "..x...x...x...x.", tambourine: "....x.......x..." }],
 ];
 
+// Slot D, Wildcard: a Drum Rack of Core Library vocal hits and odd one-shots, one sample per pad
+// (the Harmony control surface builds the rack when the set opens; WILDCARD_SAMPLES says which).
+// Sparse on purpose: a shout or a scratch every bar or two, answering the groove, never on top of it.
+export const WILD_PADS = {
+  hey: 36, yeah: 37, checkItOut: 38, wha: 39, inhale: 40, scratch: 41, duck: 42, vibraslap: 43, blop: 44, snap: 45,
+} as const;
+type WildVoice = keyof typeof WILD_PADS;
+// Pad -> sample, under the Core Library's Samples/Drums folder. The pad order matches WILD_PADS.
+export const WILDCARD_SAMPLES: [WildVoice, string][] = [
+  ["hey", "FX Hit/Vox Hey Crowd.aif"], ["yeah", "FX Hit/Vox Yeah Ironman.wav"],
+  ["checkItOut", "FX Hit/Vox Check It Out.wav"], ["wha", "FX Hit/Vocal Shout Wha.aif"],
+  ["inhale", "FX Hit/Vox Inhale.wav"], ["scratch", "FX Hit/FX Scratch Slackjaw.wav"],
+  ["duck", "Snare/Snare Rubber Duck.wav"], ["vibraslap", "Wood/Wood-Vibraslap.aif"],
+  ["blop", "FX Hit/FX Perc Blop.aif"], ["snap", "Clap/Snap Lounge.wav"],
+];
+const REST = "................";
+const SNAPS = "....x.......x...";
+export const WILDCARD: [string, Partial<Record<WildVoice, string>>][] = [
+  ["Hey Crowd", { hey: REST + "............X..." }],
+  ["Check It Out", { checkItOut: "X..............." + REST }],
+  ["Yeah Snaps", { yeah: REST + "x...............", snap: SNAPS + SNAPS }],
+  ["Wha", { wha: "......x......." + ".." + "......x...x....." }],
+  ["Scratch Chop", { scratch: "....x.....o....." + "....x...x.o....." }],
+  ["Rubber Duck", { duck: REST + "..........x.....", blop: "..o...o...o...o." + "..o...o........." }],
+  ["Breather", { inhale: "..............x." + "..............x.", snap: SNAPS + SNAPS }],
+  ["Vibraslap", { vibraslap: "x..............." + REST, blop: REST + "..x...x...x...x." }],
+  ["Blop Bubbles", { blop: "..x..o....x..o.." + "..x..o....x.x.x." }],
+  ["Hey Yeah", { hey: "x..............." + REST, yeah: REST + "........x......." }],
+  ["Call and Response", { checkItOut: "x..............." + REST, scratch: REST + "....x.....x....." }],
+  ["Snap Back", { snap: SNAPS + "....x.......x..o", wha: REST + "..............x." }],
+];
+
 export function drumLine<V extends string>(name: string, voices: Partial<Record<V, string>>, pads: Record<V, number>): Line {
   const lengths = new Set((Object.values(voices) as string[]).map((v) => v.length));
   if (lengths.size !== 1) throw new Error(`${name}: voices differ in length`);
@@ -92,3 +117,4 @@ export function drumLine<V extends string>(name: string, voices: Partial<Record<
 export const KICK_LINES = KICKS.map(([n, v]) => drumLine(n, v, PADS));
 export const HAT_LINES = HATS_SNARES.map(([n, v]) => drumLine(n, v, PADS));
 export const PERCUSSION_LINES = PERCUSSION.map(([n, v]) => drumLine(n, v, PERC_PADS));
+export const WILDCARD_LINES = WILDCARD.map(([n, v]) => drumLine(n, v, WILD_PADS));

@@ -36,9 +36,10 @@ test("slot A is kicks and nothing else; slot B never kicks", () => {
 });
 
 test("every slot A pattern hits every beat of every bar at full velocity", () => {
+  // Pickups and ghosts between the beats may be softer; the beats themselves never are.
   const kicks: number[] = KICK_PADS;
   for (const l of KICK_LINES) {
-    for (const n of l.notes) if (n.velocity !== 127) throw new Error(`${l.name}: a whimpy kick at ${n.time}`);
+    for (const n of l.notes) if (Number.isInteger(n.time) && n.velocity !== 127) throw new Error(`${l.name}: a whimpy kick on beat ${n.time + 1}`);
     for (let beat = 0; beat < l.beats; beat++) {
       const hit = l.notes.some((n) => n.time === beat && kicks.includes(n.pitch) && n.velocity === 127);
       if (!hit) throw new Error(`${l.name}: beat ${beat + 1} isn't a full-velocity kick`);

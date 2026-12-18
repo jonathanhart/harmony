@@ -120,7 +120,7 @@ Limits you choose to play by, switched from the bridge (`src/rules.ts`). Mapping
 | A | 1 Kicks | 4 punchy four-on-the-floor kicks, every hit full velocity | 909 Core Kit + Drum Buss |
 | B | 2 Hats | 4 grooves of hats, snares, claps, rim and ride | 909 Core Kit |
 | C | 3 Percussion | 4 hand-percussion grooves: congas, shaker and clave, bongos and tambourine, Latin house | Percussion Core Kit |
-| D | 4 Bass | 8 sub basslines: offbeat house, rolling, pulse, garage, deep walk, long hold, stepper, syncopated | Sub808Bass |
+| D | 4 Wildcard | 8 sparse grab-bag lines: vocal hits ("hey", "check it out", "wha"), a scratch, a rubber duck, snaps and blops, every bar or two | Drum Rack of Core Library one-shots, built pad by pad when the set opens |
 | E | 5 Acid | 10 acid lines: dark, sparse, with accents and slides. One mono synth; Auto Filter's envelope follower opens on accents and a slow LFO sweeps | MINI 1OSC + Auto Filter + Saturator |
 
 A slot can own several tracks: any track whose name starts with the slot's number belongs to it, and the slot's clips are read down the rows across all of them. Print the label sheet beside the set (`Harmony Starter labels.html`), or make one for any set with `bun run labels <set.als>`.
@@ -177,6 +177,8 @@ DropMix itself is discontinued, so its boards and cards are finite. Its cards al
 - **Look after your cards.** Use sleeves, put the labels inside the sleeves, and keep a few spares. Any DropMix card can replace a dead one, mapped in seconds. See [docs/CARDS.md](docs/CARDS.md).
 - **Harmony doesn't need DropMix forever.** Everything after the board only sees card numbers. A DIY board made of five cheap NFC readers and a microcontroller, reading NTAG stickers on cards you print yourself, plays the same decks and sounds. The plan is in [docs/DIY-BOARD.md](docs/DIY-BOARD.md).
 
+**Rules of the game:** how drops, lifts and swaps land on the bar, and the plan for jamming with Percy: [docs/JAM.md](docs/JAM.md).
+
 ## MIDI reference
 
 Everything goes out on the virtual port **DropMix**. Slots are numbered 0–4 from the left.
@@ -207,7 +209,7 @@ The board is a Bluetooth LE peripheral named `DropMix M…`. It's built on a CSR
 | `0007` LED_BRT_SEQ | 5 slots × 8 brightness steps (nibbles) |
 | `0008` LED_TIME | Step timing (`0x14`) |
 
-`A3 1F 00 00 00 00 00 00` polls all five slots. The reply carries five card counts (bit 7 = read error) and five big-endian 16-bit values, one per slot: the XOR of the stacked cards' type IDs, which is just the card's ID when there's one card. Board slot *i* is game slot 4−*i*. The app polled about every 0.53 s. Harmony polls back to back, sending the next request as soon as the last reply lands, and logs the poll rate and round trip every 2 s. Set `HARMONY_POLL_MS` to add a gap between polls. `board/DropMixBoard.swift` and `src/protocol.ts` are the reference.
+`A3 9F 00 00 00 00 00 00` polls all five slots: byte 1 is the read size in its top 3 bits (Tiny = 4, per OpenMix) and the slot mask in its low 5. Sending `1F` (read size 0, undefined) made the board take ~190 ms per card on it; Tiny reads all five in ~180 ms. The reply carries five card counts (bit 7 = read error) and five big-endian 16-bit values, one per slot: the XOR of the stacked cards' type IDs, which is just the card's ID when there's one card. Board slot *i* is game slot 4−*i*. The app polled about every 0.53 s. Harmony polls back to back, sending the next request as soon as the last reply lands, and logs the poll rate and round trip every 2 s. Set `HARMONY_POLL_MS` to add a gap between polls. `board/DropMixBoard.swift` and `src/protocol.ts` are the reference.
 
 ## Troubleshooting
 

@@ -3,8 +3,8 @@
 # Listens on the "DropMix" MIDI port written by the Harmony bridge (src/bridge.ts):
 #   ch 2+s note N   on   -> card number N is in slot s (sent just before the slot's gate note)
 #   ch 1 note 36+s  on   -> card placed in slot s: launch row N of track s (global launch quantization,
-#                           with a grace window just after each bar line; see GRACE_BEATS)
-#   ch 1 note 36+s  off  -> card lifted from slot s: stop track s (quantized, same grace)
+#                           with a few ms of grace for the board's read time; see GRACE_MS)
+#   ch 1 note 36+s  off  -> card lifted from slot s: stop track s at the end of the bar
 #   ch 1 note 60    on   -> big button: toggle transport
 #   ch 1 note 62    on   -> Live-side mapping mode on (velocity >= 64) or off; the bridge keeps it off
 #   ch 7 note r     on   -> the card about to land on board slot v // 16 is mapped to location
@@ -73,12 +73,15 @@ STATE_REFRESH_TICKS = 20
 
 CLIP_CHOICE = "advance"
 
-# Late-drop grace. You drop a card ON the one, but by the time the board has read it the bar has
-# already begun, so plain launch quantization makes it wait a whole extra bar. A card that lands
-# within GRACE_BEATS after a bar line counts as meant for that bar: it starts at once, partway
-# into the loop, exactly where it would be had it launched on the line, so it's in phase. A card lifted within the grace stops at once for the same reason. LEAD_MS is how long
-# Live takes to start a clip fired from here; the "grace" log lines measure it (aim for err ~0).
-GRACE_BEATS = 0.5
+# The rules of the game (docs/JAM.md): everything moves on the bar. A card dropped plays from the
+# next bar line; a card lifted plays to the end of its bar; a swap queues for the next bar.
+# The one exception is the board's own read time: a card that touched down before the bar line but
+# was read just after it (~180 ms per read) still counts for that bar, and starts at once, partway
+# into the loop, exactly where it would be had it launched on the line, so it's in phase.
+# 2026-12-17: half a bar of grace felt "messy, too responsive"; the bar is the rule, latency the only
+# excuse. LEAD_MS is how long Live takes to start a clip fired from here; the "grace" log lines
+# measure it (aim for err ~0).
+GRACE_MS = 200.0  # one board read and a little; covers hardware, not hesitation
 LEAD_MS = 1.5  # measured: 10 ms put grace starts 8.5 ms early
 
 # The in-key lines are written in C minor, so Pitch's value names the key.
@@ -97,10 +100,25 @@ PRESETS = {
     "Keys": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
     "Loops": ("instruments", ["Simpler", "Synth Misc", "Analog Stab"]),
     "Lead": ("instruments", ["Simpler", "Synth Lead", "Soover"]),
+    "Wildcard": ("instruments", ["Drum Rack"]),  # empty; PAD_SAMPLES fills it
 }
+# Racks Harmony builds itself: one Core Library sample per pad, from note 36 up, loaded through the
+# browser (under Samples/Drums) like a drag onto the pad. Must match WILDCARD_SAMPLES in src/tools/drums.ts.
+PAD_SAMPLES = {
+    "Wildcard": [
+        ["FX Hit", "Vox Hey Crowd.aif"], ["FX Hit", "Vox Yeah Ironman.wav"],
+        ["FX Hit", "Vox Check It Out.wav"], ["FX Hit", "Vocal Shout Wha.aif"],
+        ["FX Hit", "Vox Inhale.wav"], ["FX Hit", "FX Scratch Slackjaw.wav"],
+        ["Snare", "Snare Rubber Duck.wav"], ["Wood", "Wood-Vibraslap.aif"],
+        ["FX Hit", "FX Perc Blop.aif"], ["Clap", "Snap Lounge.wav"],
+    ],
+}
+PAD_BASE = 36
 # Audio effects loaded after a track's instrument, with parameter settings as fractions of each
 # knob's range. Drum Buss makes slot A's kick hit the floor: drive, transients and low-end boom.
 EFFECTS = {
+    # Kept as it was: "too aggro" (2026-12-17) turned out to be the master clipping, and A4 through this
+    # exact chain is the favourite. Tighten with PAD_SETTINGS, not here.
     "Kicks": [("audio_effects", ["Drum Buss"], "DrumBuss",
                {"Drive": 0.35, "Crunch": 0.25, "Transients": 0.75, "Boom Amt": 0.45, "Compressor On": 1.0})],
     # Acid: sexy and low. High resonance on a low cutoff, so it sings down in the floor; the
@@ -121,7 +139,16 @@ EFFECTS = {
 INSTRUMENT_SETTINGS = {
     "Acid": {"Glide Mode": ("=", 2), "Glide Time": ("~", 60)},
 }
-PRESET_LOAD_TRIES = 30  # one per ~2 s, while Live's browser finishes indexing
+# Per-pad instrument settings inside a kit, by note: (track name, note) -> settings, same format.
+# For example, "tight and punchy" (2026-12-17) was a 909 (note 41) tail cut
+# to ~250 ms. Classic-mode Simplers use the volume envelope, one-shot ones the fade; whichever names
+# the pad's Simpler doesn't have are logged and skipped.
+PAD_SETTINGS = {
+    # The 909 tail trim ("tight", 2026-12-17) is off: slot A's kick is loved exactly as it sounds untrimmed.
+    # ("Kicks", 41): {"Ve Attack": ("~", 0), "Ve Decay": ("~", 250), "Ve Sustain": 0.0, "Ve Release": ("~", 30),
+    #                 "Fade Out": ("~", 250)},
+}
+PRESET_LOAD_TRIES = 60  # one per ~2 s, while Live's browser finishes indexing; the D rack alone is 11 loads
 
 
 class Harmony(ControlSurface):
@@ -247,6 +274,8 @@ class Harmony(ControlSurface):
             if name not in PRESETS or not track.has_midi_input:
                 continue
             if any(d.type == Live.Device.DeviceType.instrument for d in track.devices):
+                if self._load_pad(track, name):
+                    return
                 if self._load_effect(track, name):
                     return
                 self._retune(track, name)
@@ -260,9 +289,11 @@ class Harmony(ControlSurface):
             self.song().view.selected_track = track
             if len(track.devices):
                 self.song().view.select_device(list(track.devices)[-1])
+            self._unhotswap(browser)
             browser.load_item(item)
             instrument = next((d for d in track.devices if d.type == Live.Device.DeviceType.instrument), None)
             self._apply(instrument, INSTRUMENT_SETTINGS.get(name, {}))
+            self._apply_pads(instrument, name)
             self.log_message("Harmony: loaded %s onto %s" % (item.name, track.name))
             self.show_message("Harmony: %s loaded onto %s. Save the set to keep it." % (path[-1], track.name))
             return
@@ -278,8 +309,115 @@ class Harmony(ControlSurface):
         self._tuned = tuned
         instrument = next((d for d in track.devices if d.type == Live.Device.DeviceType.instrument), None)
         self._apply(instrument, INSTRUMENT_SETTINGS.get(name, {}))
+        self._apply_pads(instrument, name)
         for _, _, class_name, settings in EFFECTS.get(name, []):
             self._apply(next((d for d in track.devices if d.class_name == class_name), None), settings)
+
+    def _load_pad(self, track, name):
+        """Load the first empty pad of a rack in PAD_SAMPLES. True if it loaded one (or is waiting)."""
+        samples = PAD_SAMPLES.get(name)
+        failed = getattr(self, "_pad_failed", set())
+        if not samples or track.name in failed:
+            return False
+        rack = next((d for d in track.devices if d.can_have_drum_pads), None)
+        if rack is None:
+            return False
+        pads = list(rack.drum_pads)
+        for i, path in enumerate(samples):
+            pad = pads[PAD_BASE + i]
+            done = getattr(self, "_pads_loaded", set())
+            self._pads_loaded = done
+            if (track.name, PAD_BASE + i) in done or (
+                    len(pad.chains) and pad.name.rsplit(".", 1)[0] == path[-1].rsplit(".", 1)[0]):
+                continue
+            browser = Live.Application.get_application().browser
+            item = self._find_sample(browser, path)
+            if item is None:
+                if getattr(self, "_sample_misses", 0) >= 3:  # searching is slow; don't stall Live for good
+                    self.log_message("Harmony: giving up on %s's samples this session" % track.name)
+                    failed.add(track.name)
+                    self._pad_failed = failed
+                    return False
+                return True
+            self.song().view.selected_track = track
+            self.song().view.select_device(rack)
+            rack.view.selected_drum_pad = pad
+            try:
+                browser.hotswap_target = pad
+            except Exception as e:
+                self.log_message("Harmony: can't target pad %d for loading (%s); leaving %s's pads empty" % (PAD_BASE + i, e, track.name))
+                failed.add(track.name)
+                self._pad_failed = failed
+                return False
+            browser.load_item(item)
+            self._unhotswap(browser)
+            if len(pad.chains):
+                done.add((track.name, PAD_BASE + i))  # once per session, even if Live names the pad differently
+                self.log_message("Harmony: %s pad %d = %s (pad named '%s')" % (track.name, PAD_BASE + i, path[-1], pad.name))
+                if i == len(samples) - 1:
+                    self.show_message("Harmony: %s rack built. Save the set to keep it." % track.name)
+            else:
+                # Never try again this session: a load that missed the pad may have replaced the rack.
+                self.log_message("Harmony: loading %s didn't land on pad %d; stopping %s's rack build" % (path[-1], PAD_BASE + i, track.name))
+                failed.add(track.name)
+                self._pad_failed = failed
+            return True
+        return False
+
+    def _unhotswap(self, browser):
+        """Loading onto a drum pad points the browser at that pad, and it stays pointed there: the
+        next load_item, meant for another track, would replace the pad instead (2026-12-17: the acid
+        synth kept landing on D's snap pad). Clear it around every load."""
+        try:
+            browser.hotswap_target = None
+        except Exception as e:
+            self.log_message("Harmony: couldn't clear the browser's hotswap target (%s)" % e)
+
+    def _find_sample(self, browser, path):
+        """A Core Library sample (["FX Hit", "Vox Hey Crowd.aif"], under Samples/Drums) in Live's
+        browser. Its Samples category isn't laid out like the folder on disk, so try the likely
+        paths, then search for the file by name. Gives up (None, logged) after a few tries."""
+        found = getattr(self, "_samples", {})
+        self._samples = found
+        key = "/".join(path)
+        if key in found:
+            return found[key]
+        roots = [(getattr(browser, "samples", None), ["Drums"] + path),
+                 (getattr(browser, "samples", None), ["Core Library", "Drums"] + path),
+                 (getattr(browser, "packs", None), ["Core Library", "Samples", "Drums"] + path),
+                 (getattr(browser, "drums", None), path)]
+        for root, steps in roots:
+            item = self._browse(root, steps) if root is not None else None
+            if item is not None and item.is_loadable:
+                found[key] = item
+                return item
+        for root in [getattr(browser, "samples", None), getattr(browser, "packs", None)]:
+            item = self._search(root, path[-1], 6, [20000]) if root is not None else None
+            if item is not None:
+                self.log_message("Harmony: found %s by searching the browser" % path[-1])
+                found[key] = item
+                return item
+        misses = getattr(self, "_sample_misses", 0) + 1
+        self._sample_misses = misses
+        if misses == 1:
+            top = [c.name for c in browser.samples.children] if getattr(browser, "samples", None) else []
+            self.log_message("Harmony: can't find %s yet. Samples holds: %s" % (key, ", ".join(top[:20])))
+        return None
+
+    def _search(self, item, name, depth, budget):
+        """Depth-first search for a loadable item called name (with or without its extension)."""
+        stem = name.rsplit(".", 1)[0]
+        for child in item.children:
+            budget[0] -= 1
+            if budget[0] <= 0:
+                return None
+            if child.is_loadable and (child.name == name or child.name.rsplit(".", 1)[0] == stem):
+                return child
+            if depth > 0 and child.is_folder:
+                hit = self._search(child, name, depth - 1, budget)
+                if hit is not None or budget[0] <= 0:
+                    return hit
+        return None
 
     def _load_effect(self, track, name):
         """Load the first of the track's EFFECTS it doesn't have yet. True if one was loaded."""
@@ -293,12 +431,24 @@ class Harmony(ControlSurface):
                 continue
             self.song().view.selected_track = track
             self.song().view.select_device(list(track.devices)[-1])
+            self._unhotswap(browser)
             browser.load_item(item)
             device = next((d for d in track.devices if d.class_name == class_name), None)
             self._apply(device, settings)
             self.log_message("Harmony: loaded %s onto %s%s" % (path[-1], track.name, "" if device else " (settings not applied)"))
             return True
         return False
+
+    def _apply_pads(self, rack, name):
+        """PAD_SETTINGS for a kit's pads: the first instrument on each pad's first chain."""
+        if rack is None or not rack.can_have_drum_pads:
+            return
+        pads = list(rack.drum_pads)
+        for (track_name, note), settings in PAD_SETTINGS.items():
+            if track_name != name or not len(pads[note].chains):
+                continue
+            chain = pads[note].chains[0]
+            self._apply(next((d for d in chain.devices if d.type == Live.Device.DeviceType.instrument), None), settings)
 
     def _apply(self, device, settings):
         """Set parameters by name as fractions of their range; log what the device really calls
@@ -459,8 +609,12 @@ class Harmony(ControlSurface):
             return False
         self._slot_track[slot] = t
         clip_slot = tracks[t].clip_slots[c]
-        self._watch(slot, clip_slot.clip)
+        track = tracks[t]
         song = self.song()
+        if song.is_playing and track.playing_slot_index == c and track.fired_slot_index == -1:
+            self.log_message("Harmony: slot %d %s is already playing; left alone" % (slot, self._label(t, c)))
+            return True
+        self._watch(slot, clip_slot.clip)
         if not self._fire_late(slot, clip_slot, (t, c)):
             clip_slot.fire()
         if not song.is_playing:
@@ -521,9 +675,9 @@ class Harmony(ControlSurface):
         """Start a clip that arrived just after the bar line, in phase. False to launch normally."""
         late = self._late()
         clip = clip_slot.clip
-        if late is None or late >= GRACE_BEATS or not (clip.is_midi_clip or clip.warping):
-            return False
         song = self.song()
+        if late is None or late * 60000.0 / song.tempo >= GRACE_MS or not (clip.is_midi_clip or clip.warping):
+            return False
         lead = LEAD_MS / 1000.0 * song.tempo / 60.0
         offset = late + lead
         # A clip re-fired before its marker was put back: start from its real marker, not the shifted one.
@@ -618,10 +772,5 @@ class Harmony(ControlSurface):
                 continue
             track = tracks[i]
             if track.playing_slot_index >= 0 or track.fired_slot_index >= 0:
-                late = self._late()
-                if late is not None and late < GRACE_BEATS and track.playing_slot_index >= 0:
-                    self._now(track.stop_all_clips)
-                    self.log_message("Harmony: slot %d stop %s now, %.3f beats after the bar" % (slot, track.name, late))
-                else:
-                    track.stop_all_clips()
-                    self.log_message("Harmony: slot %d stop %s" % (slot, track.name))
+                track.stop_all_clips()  # quantized: it plays to the end of the bar
+                self.log_message("Harmony: slot %d stop %s" % (slot, track.name))

@@ -56,13 +56,16 @@ const midi = (...msgs: number[][]) => msgs.forEach((m) => send("midi", m));
 
 // Each slot's colour, scaled by the beat pulse. Both sides of a slot show its card's colour.
 const clock = new BeatClock();
+// HARMONY_PULSE=0 holds the lights steady. Every pulse frame is a Bluetooth write, and while the
+// transport runs they crowd out the card polls (round trips went from ~120 ms to ~800 ms).
+const PULSE_ON = process.env.HARMONY_PULSE !== "0";
 let lastLeds = "";
 function pushLights(force = false) {
   if (!connected || (hello && !force)) return;
   const phase = clock.phase(performance.now());
   const lit = slotColour.map((c, s) => {
     if (!c) return null;
-    const k = pulse(phase, clock.clips[s]!);
+    const k = PULSE_ON ? pulse(phase, clock.clips[s]!) : 1;
     return { r: c.r * k, g: c.g * k, b: c.b * k };
   });
   const leds = encodeLeds([...lit, ...lit]);

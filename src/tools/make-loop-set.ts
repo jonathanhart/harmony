@@ -7,7 +7,7 @@
 //   A  1 Kicks       punchy four-on-the-floor kicks, 909 Core Kit + Drum Buss   (drums.ts)
 //   B  2 Hats        hat, snare and clap grooves, 909 Core Kit                  (drums.ts)
 //   C  3 Percussion  hand-percussion grooves, Percussion Core Kit               (drums.ts)
-//   D  4 Bass        sub basslines, Sub808Bass                                  (keyed.ts)
+//   D  4 Wildcard    vocal hits and odd one-shots, a Drum Rack built from Core Library samples (drums.ts)
 //   E  5 Acid        acid: one mono synth through a resonant, moving filter    (keyed.ts)
 //
 // Your own loops set fills every location, 12 rows of each, A1 to E12. The starter pack is a
@@ -15,15 +15,15 @@
 // control surface launches a slot's clips across every track that carries its number.
 // Labels read "letter of the slot + row from 1", so E3 is slot E, row 3, whichever E track holds it.
 //
-// The set holds only MIDI written for this project: no audio. Bass and E are written in C minor and
-// play through Scale (C minor) -> Pitch (the key); Harmony keeps every Pitch knob together, so one
+// The set holds only MIDI written for this project: no audio. E is written in C minor and
+// plays through Scale (C minor) -> Pitch (the key); Harmony keeps every Pitch knob together, so one
 // turn changes the key of the whole set. Instruments aren't written here: Harmony loads each
 // track's Core Library preset through Live's browser when the set opens (a Simpler copied out of a
 // preset by hand crashes Live 10 on load). --starter writes to the repo's starter pack folder.
 import { $ } from "bun";
 import { join } from "node:path";
-import { HAT_LINES, KICK_LINES, PERCUSSION_LINES } from "./drums";
-import { ACID_LINES, SUB_LINES, type Line } from "./keyed";
+import { HAT_LINES, KICK_LINES, PERCUSSION_LINES, WILDCARD_LINES } from "./drums";
+import { ACID_LINES, type Line } from "./keyed";
 
 const LIVE_APP = "/Applications/Ableton Live 10 Standard.app/Contents/App-Resources";
 const LIVE_DEFAULT = `${LIVE_APP}/Versions/DefaultLiveSet.als`;
@@ -55,6 +55,9 @@ function pick(lines: Line[], names: string[]): Line[] {
 // A track: its board slot (1-5), its name (must match PRESETS in the Harmony control surface),
 // and its clips by row. Rows a track leaves empty belong to its slot's other tracks.
 interface Track { slot: number; name: string; colour: number; keyed: boolean; rows: (Line | undefined)[]; audio?: boolean }
+// Five tracks at 0 dB with full-scale samples clipped the output (2026-12-17: "too loud, there is
+// distortion"). The tracks stay at 0 dB, balanced as they are; the master carries the headroom.
+const MASTER_DB = -10;
 const column = (lines: Line[]) => lines;
 // The starter pack is a 30-card deck; your own loops set fills every location, A1 to E12.
 const FULL = 12;
@@ -67,10 +70,10 @@ const TRACKS: Track[] = blank ? BLANK_TRACKS : [
     ? pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House"])
     : pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House", "Shaker Sixteenths", "Bongo Chatter",
       "Cowbell Disco", "Tambourine Lift", "Afro Roll", "Clave Son", "Wood Block Tick", "Full Percussion"]) },
-  { slot: 4, name: "Bass", colour: 17, keyed: true, rows: starter
-    ? pick(SUB_LINES, ["Offbeat House", "Rolling Sub", "Sub Pulse", "Garage Bounce", "Deep Walk", "Long Hold", "Stepper", "Syncopated Sub"])
-    : pick(SUB_LINES, ["Offbeat House", "Rolling Sub", "Sub Pulse", "Garage Bounce", "Deep Walk", "Long Hold", "Stepper", "Syncopated Sub",
-      "Dub Steps", "Offbeat Pairs", "Disco Octaves", "Minimal Thump"]) },
+  // D was sub bass until 2026-12-17; on headphones it was just a weaker kick. SUB_LINES stay in keyed.ts.
+  { slot: 4, name: "Wildcard", colour: 17, keyed: false, rows: starter
+    ? pick(WILDCARD_LINES, ["Hey Crowd", "Check It Out", "Yeah Snaps", "Wha", "Scratch Chop", "Rubber Duck", "Blop Bubbles", "Call and Response"])
+    : WILDCARD_LINES.slice(0, FULL) },
   { slot: 5, name: "Acid", colour: 25, keyed: true, rows: ACID_LINES.slice(0, starter ? 10 : FULL) },
 ];
 
@@ -175,6 +178,15 @@ set = set.replace(new RegExp(`(<PointeeId Value="${tempoTarget}" />[\\s\\S]*?<Fl
 set = set.replace(/<NextPointeeId Value="\d+"/, `<NextPointeeId Value="${nextId}"`);
 
 const alsPath = join(outDir, starter ? "Harmony Starter.als" : blank ? "Harmony Deck.als" : "Harmony Loops.als");
+// A rebuild keeps the master fader saved in the set it replaces, so a level set once stays set.
+const masterVolume = /<MasterTrack>[\s\S]*?<Volume>\s*<LomId Value="0" \/>\s*<Manual Value="([^"]*)"/;
+const previous = Bun.file(alsPath);
+const kept = (await previous.exists())
+  ? new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(await previous.arrayBuffer()))).match(masterVolume)?.[1]
+  : undefined;
+const master = kept ?? String(10 ** (MASTER_DB / 20));
+set = set.replace(masterVolume, (m) => m.replace(/Manual Value="[^"]*"$/, `Manual Value="${master}"`));
+console.log(`master fader ${(20 * Math.log10(Number(master))).toFixed(1)} dB${kept ? " (kept from the previous set)" : ""}`);
 await Bun.write(alsPath, Bun.gzipSync(new TextEncoder().encode(set)));
 for (const t of TRACKS) {
   const letter = String.fromCharCode(64 + t.slot);

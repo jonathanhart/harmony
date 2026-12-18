@@ -31,7 +31,14 @@ let SUBSCRIBE_ORDER = [DATA_TX, BTN_STS, OP_STS]
 let POLL_GAP = (Double(ProcessInfo.processInfo.environment["HARMONY_POLL_MS"] ?? "") ?? 0) / 1000
 let POLL_WATCHDOG = 0.25   // restarts polling if it stalls (not yet started, or a reply lost)
 let POLL_STALE = 1.0       // a reply this late is treated as lost
-let POLL_REQUEST = Data([0xA3, 0x1F, 0, 0, 0, 0, 0, 0])   // A3, Tiny read size, all 5 slots
+// A3 poll request. Byte 1 is the read size (top 3 bits; OpenMix: Tiny 4, Small 5, Medium 6, Large 7)
+// and the slot mask (low 5 bits, 1F = all). We used to send 1F: read size 0, which isn't defined,
+// and the board then took ~190 ms per card on it (840 ms for four cards). With Tiny it reads all five
+// slots in ~180 ms however many cards are down (measured 2026-12-17), so every poll reads every slot.
+// Tiny suits stacks under 4 and fewer than 10 cards; Harmony plays one card per slot.
+let POLL_REQUEST = Data([0xA3, (4 << 5) | 0x1F, 0, 0, 0, 0, 0, 0])
+let OP_POLL: UInt8 = 0xA3
+let NOT_READ: UInt8 = 0xFF
 let CONTINUE = Data([0x60, 0x00])
 
 func emit(_ obj: [String: Any]) {
@@ -81,6 +88,19 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var pollStats = (count: 0, totalMs: 0.0, maxMs: 0.0)
     private var fragment = Data()
     private var fragmentOp: UInt8 = 0
+    private var lastPoll = [UInt8](repeating: 0, count: 15)   // 5 counts, then 5 big-endian keys
+
+    /** The reply with any slot the board reports as not read (count FF) filled in from the last reading. */
+    private func mergePoll(_ reply: Data) -> Data {
+        let b = [UInt8](reply)
+        guard b.count >= 15 else { return reply }
+        for i in 0..<5 where b[i] != NOT_READ {
+            lastPoll[i] = b[i]
+            lastPoll[5 + i * 2] = b[5 + i * 2]
+            lastPoll[6 + i * 2] = b[6 + i * 2]
+        }
+        return Data(lastPoll) + (b.count > 15 ? Data(b[15...]) : Data())
+    }
 
     override init() { super.init(); central = CBCentralManager(delegate: self, queue: nil) }
 
@@ -132,6 +152,7 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         emit(["ev": "status", "state": "disconnected"])
         pollTimer?.invalidate(); pollTimer = nil
         board = nil; chars = [:]; inFlight = []; pending = [:]; subscribed = 0; awaitingReply = false; fragment = Data()
+        lastPoll = [UInt8](repeating: 0, count: 15)
         scan()
     }
 
@@ -224,7 +245,8 @@ final class Board: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             fragment.append(contentsOf: b[2..<end])
         }
         if more, let p = board, let op = chars[OP_STS] { p.writeValue(CONTINUE, for: op, type: .withResponse); return }
-        emit(["ev": "frame", "op": Int(fragmentOp), "payload": hex(fragment)])
+        let payload = fragmentOp == OP_POLL ? mergePoll(fragment) : fragment
+        emit(["ev": "frame", "op": Int(fragmentOp), "payload": hex(payload)])
         fragment = Data(); fragmentOp = 0; awaitingReply = false
         pollAnswered()
     }

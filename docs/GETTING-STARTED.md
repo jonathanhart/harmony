@@ -13,7 +13,7 @@ Harmony turns that board into a music machine for your computer. **Put a card do
 | 1st (left) | **A** | Kick drum: the big "boom boom boom boom" |
 | 2nd | **B** | Hi-hats and claps: the "tss" and "clap" |
 | 3rd | **C** | Percussion: bongos, shakers, cowbell |
-| 4th | **D** | Bass: the deep wobbly notes |
+| 4th | **D** | Wildcard: shouts, scratches, a rubber duck, the odd surprise |
 | 5th (right) | **E** | Acid: the squelchy, bubbly melody |
 
 Everything plays in time and in tune, so there are no wrong moves. Try anything.
