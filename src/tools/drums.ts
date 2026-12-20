@@ -65,44 +65,46 @@ export const PERCUSSION: [string, Partial<Record<PercVoice, string>>][] = [
   ["Full Percussion", { congaLow: "x.....x.....x...", congaHigh: "...x.x.....x.x..", shaker: "oxoxoxoxoxoxoxox", cowbell: "..x...x...x...x.", tambourine: "....x.......x..." }],
 ];
 
-// Slot E, Wildcard: a Drum Rack of Core Library one-shots, one sample per pad (the Harmony control
-// surface builds the rack when the set opens; WILDCARD_SAMPLES says which). 2026-12-20: the old
-// rack was "boring AF.. lots of Whats and Yeahs", so it's funk now: horn and brass stabs, clav,
-// orchestra hits, vocoder scratches, timbales. A stab or a chop answering the groove, never a shout.
+// Slot E, Wildcard: a Drum Rack of Core Library textures, one sample per pad (the Harmony control
+// surface builds the rack when the set opens; WILDCARD_SAMPLES says which). 2026-12-20: "I want every
+// single E card to be an exploration ... no what's and yeahs. all wonderment". Each row is its own
+// 4-bar journey built around one texture: bells, birds, swells, a radio searching, modular rain.
 export const WILD_PADS = {
-  hornWah: 36, brassWah: 37, horn: 38, clav: 39, orch: 40, vocoder: 41, scratch: 42, timbale: 43, flexi: 44, guiro: 45,
+  swells: 36, bells: 37, eko: 38, futur: 39, firstOne: 40, hiHo: 41,
+  birds: 42, strings: 43, radio: 44, klic: 45, modular: 46, plucks: 47,
 } as const;
 type WildVoice = keyof typeof WILD_PADS;
-// Pad -> sample, under the Core Library's Samples folder ("Drums/..." or "Chords & Stabs/...").
-// The pad order matches WILD_PADS.
+// Pad -> sample, under the Core Library's Samples folder. The pad order matches WILD_PADS.
 export const WILDCARD_SAMPLES: [WildVoice, string][] = [
-  ["hornWah", "Chords & Stabs/Horn Stab Wah Soul.wav"], ["brassWah", "Chords & Stabs/Brass Stab Wah Soul.wav"],
-  ["horn", "Chords & Stabs/Horn Stab Single.wav"], ["clav", "Chords & Stabs/Clav Chord CMaj.wav"],
-  ["orch", "Drums/FX Hit/OrchHit Vinyl 1.wav"], ["vocoder", "Drums/FX Hit/Vox Vocoder Scratch 2.aif"],
-  ["scratch", "Drums/FX Hit/FX Scratch Slackjaw.wav"], ["timbale", "Drums/Timbales/Timbales High Open-Hard.aif"],
-  ["flexi", "Drums/Misc Percussion/Flexitone 1.wav"], ["guiro", "Drums/Misc Percussion/Perc Vintage Guiro.aif"],
+  ["swells", "Ambient & Evolving/Ambient Swells.wav"], ["bells", "Ambient & Evolving/Dark Bells.aif"],
+  ["eko", "Ambient & Evolving/Eko.wav"], ["futur", "Ambient & Evolving/Futuristich.aif"],
+  ["firstOne", "Ambient & Evolving/First One.aif"], ["hiHo", "Ambient & Evolving/Hi Ho.aif"],
+  ["birds", "Chords & Stabs/Keys Birds.wav"], ["strings", "Chords & Stabs/Strings Bendy.wav"],
+  ["radio", "Texture/FX Radio Station Search.wav"], ["klic", "Texture/Rising Klic.aif"],
+  ["modular", "Synth/Reverberant Modular.wav"], ["plucks", "Synth/Velo-Rezzo Plucks.wav"],
 ];
-const REST = "................";
+// A 4-bar line from {step: hit}: 64 sixteenths, rests everywhere else.
+const at = (hits: Record<number, string>) => Array.from({ length: 64 }, (_, i) => hits[i] ?? ".").join("");
 export const WILDCARD: [string, Partial<Record<WildVoice, string>>][] = [
-  ["Wah Horns", { hornWah: "......x.....x..." + "...x......x....." }],
-  ["Brass Answer", { brassWah: "x..........x...." + REST, horn: REST + "....x..x......x." }],
-  ["Clav Chops", { clav: "..x..x....x..x.." + "..x..x...x.x..x." }],
-  ["Orch Hit", { orch: "X..............." + "..........x.x..." }],
-  ["Vocoder Cuts", { vocoder: "....x.......x..." + "....x...x.x....." }],
-  ["Scratch and Stab", { scratch: "....x.......x..." + REST, hornWah: REST + "......x...x....." }],
-  ["Timbale Fill", { timbale: "..x.....x.x....." + "..x.....x.x.xxxx" }],
-  ["Flexitone", { flexi: "x.........x....." + "x.....x.........", guiro: "..x...x...x...x." + "..x...x...x...x." }],
-  ["Horn Section", { horn: "x..x..x........." + "x..x..x...x.x...", brassWah: REST + "..............x." }],
-  ["Clav and Guiro", { clav: "...x...x...x...x" + "...x...x...x..xx", guiro: "x...x...x...x..." + "x...x...x...x..." }],
-  ["Orch Stabs", { orch: "x..x..x........." + "x..x..x.....x...", timbale: REST + "..............xx" }],
-  ["Funk Riot", { hornWah: "......x........." + "......x.........", clav: "..x.......x..x.." + "..x.......x....." , scratch: REST + "............x...", timbale: REST + "..............xx" }],
+  ["Bird Garden", { birds: at({ 0: "X", 32: "x" }), eko: at({ 12: "o", 44: "o" }) }],
+  ["Dark Bells", { bells: at({ 0: "X" }), klic: at({ 56: "o" }) }],
+  ["Swell Tide", { swells: at({ 0: "X", 32: "x" }) }],
+  ["Futurist", { futur: at({ 0: "X" }), eko: at({ 24: "o", 40: "o" }) }],
+  ["First Light", { firstOne: at({ 0: "X" }), birds: at({ 40: "o" }) }],
+  ["Hi Ho", { hiHo: at({ 0: "X" }), strings: at({ 28: "o" }) }],
+  ["Radio Drift", { radio: at({ 0: "X" }), klic: at({ 30: "x", 62: "x" }) }],
+  ["Rezzo Plucks", { plucks: at({ 0: "X" }) }],
+  ["Bendy Strings", { strings: at({ 0: "x", 20: "x", 32: "x", 52: "x" }), eko: at({ 10: "o", 42: "o" }) }],
+  ["Modular Rain", { modular: at({ 0: "X", 32: "x" }), klic: at({ 24: "o" }) }],
+  ["Echo Field", { eko: at({ 0: "x", 6: "x", 16: "x", 22: "x", 38: "x", 48: "x" }), swells: at({ 32: "o" }) }],
+  ["Wonder Wall", { bells: at({ 0: "x" }), birds: at({ 16: "x" }), modular: at({ 32: "x" }), swells: at({ 48: "x" }) }],
 ];
 
 export function drumLine<V extends string>(name: string, voices: Partial<Record<V, string>>, pads: Record<V, number>): Line {
   const lengths = new Set((Object.values(voices) as string[]).map((v) => v.length));
   if (lengths.size !== 1) throw new Error(`${name}: voices differ in length`);
   const steps = [...lengths][0]!;
-  if (steps !== 16 && steps !== 32) throw new Error(`${name}: ${steps} steps, not 16 or 32`);
+  if (![16, 32, 64].includes(steps)) throw new Error(`${name}: ${steps} steps, not 16, 32 or 64`);
   const notes: Note[] = [];
   for (const [voice, hits] of Object.entries(voices) as [V, string][]) {
     [...hits].forEach((c, step) => {
@@ -118,4 +120,10 @@ export function drumLine<V extends string>(name: string, voices: Partial<Record<
 export const KICK_LINES = KICKS.map(([n, v]) => drumLine(n, v, PADS));
 export const HAT_LINES = HATS_SNARES.map(([n, v]) => drumLine(n, v, PADS));
 export const PERCUSSION_LINES = PERCUSSION.map(([n, v]) => drumLine(n, v, PERC_PADS));
-export const WILDCARD_LINES = WILDCARD.map(([n, v]) => drumLine(n, v, WILD_PADS));
+// Textures ring: each note holds until that pad's next hit (or the loop's end), so a pad's Simpler
+// lets the whole sample play whether it's in one-shot or classic mode.
+const ring = (l: Line): Line => ({ ...l, notes: l.notes.map((n) => {
+  const next = l.notes.filter((m) => m.pitch === n.pitch && m.time > n.time).map((m) => m.time);
+  return { ...n, duration: Math.min(...next, l.beats) - n.time };
+}) });
+export const WILDCARD_LINES = WILDCARD.map(([n, v]) => ring(drumLine(n, v, WILD_PADS)));

@@ -110,15 +110,16 @@ PRESETS = {
 # WILDCARD_SAMPLES in src/tools/drums.ts.
 PAD_SAMPLES = {
     "Wildcard": [
-        ["Chords & Stabs", "Horn Stab Wah Soul.wav"], ["Chords & Stabs", "Brass Stab Wah Soul.wav"],
-        ["Chords & Stabs", "Horn Stab Single.wav"], ["Chords & Stabs", "Clav Chord CMaj.wav"],
-        ["FX Hit", "OrchHit Vinyl 1.wav"], ["FX Hit", "Vox Vocoder Scratch 2.aif"],
-        ["FX Hit", "FX Scratch Slackjaw.wav"], ["Timbales", "Timbales High Open-Hard.aif"],
-        ["Misc Percussion", "Flexitone 1.wav"], ["Misc Percussion", "Perc Vintage Guiro.aif"],
+        ["Ambient & Evolving", "Ambient Swells.wav"], ["Ambient & Evolving", "Dark Bells.aif"],
+        ["Ambient & Evolving", "Eko.wav"], ["Ambient & Evolving", "Futuristich.aif"],
+        ["Ambient & Evolving", "First One.aif"], ["Ambient & Evolving", "Hi Ho.aif"],
+        ["Chords & Stabs", "Keys Birds.wav"], ["Chords & Stabs", "Strings Bendy.wav"],
+        ["Texture", "FX Radio Station Search.wav"], ["Texture", "Rising Klic.aif"],
+        ["Synth", "Reverberant Modular.wav"], ["Synth", "Velo-Rezzo Plucks.wav"],
     ],
 }
 # Pad samples that live beside Samples/Drums rather than in it.
-NOT_DRUMS = ("Chords & Stabs",)
+NOT_DRUMS = ("Chords & Stabs", "Ambient & Evolving", "Texture", "Synth")
 PAD_BASE = 36
 # Audio effects loaded after a track's instrument, with parameter settings as fractions of each
 # knob's range. Drum Buss makes slot A's kick hit the floor: drive, transients and low-end boom.
