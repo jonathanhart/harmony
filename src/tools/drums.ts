@@ -65,36 +65,37 @@ export const PERCUSSION: [string, Partial<Record<PercVoice, string>>][] = [
   ["Full Percussion", { congaLow: "x.....x.....x...", congaHigh: "...x.x.....x.x..", shaker: "oxoxoxoxoxoxoxox", cowbell: "..x...x...x...x.", tambourine: "....x.......x..." }],
 ];
 
-// Slot D, Wildcard: a Drum Rack of Core Library vocal hits and odd one-shots, one sample per pad
-// (the Harmony control surface builds the rack when the set opens; WILDCARD_SAMPLES says which).
-// Sparse on purpose: a shout or a scratch every bar or two, answering the groove, never on top of it.
+// Slot E, Wildcard: a Drum Rack of Core Library one-shots, one sample per pad (the Harmony control
+// surface builds the rack when the set opens; WILDCARD_SAMPLES says which). 2026-12-20: the old
+// rack was "boring AF.. lots of Whats and Yeahs", so it's funk now: horn and brass stabs, clav,
+// orchestra hits, vocoder scratches, timbales. A stab or a chop answering the groove, never a shout.
 export const WILD_PADS = {
-  hey: 36, yeah: 37, checkItOut: 38, wha: 39, inhale: 40, scratch: 41, duck: 42, vibraslap: 43, blop: 44, snap: 45,
+  hornWah: 36, brassWah: 37, horn: 38, clav: 39, orch: 40, vocoder: 41, scratch: 42, timbale: 43, flexi: 44, guiro: 45,
 } as const;
 type WildVoice = keyof typeof WILD_PADS;
-// Pad -> sample, under the Core Library's Samples/Drums folder. The pad order matches WILD_PADS.
+// Pad -> sample, under the Core Library's Samples folder ("Drums/..." or "Chords & Stabs/...").
+// The pad order matches WILD_PADS.
 export const WILDCARD_SAMPLES: [WildVoice, string][] = [
-  ["hey", "FX Hit/Vox Hey Crowd.aif"], ["yeah", "FX Hit/Vox Yeah Ironman.wav"],
-  ["checkItOut", "FX Hit/Vox Check It Out.wav"], ["wha", "FX Hit/Vocal Shout Wha.aif"],
-  ["inhale", "FX Hit/Vox Inhale.wav"], ["scratch", "FX Hit/FX Scratch Slackjaw.wav"],
-  ["duck", "Snare/Snare Rubber Duck.wav"], ["vibraslap", "Wood/Wood-Vibraslap.aif"],
-  ["blop", "FX Hit/FX Perc Blop.aif"], ["snap", "Clap/Snap Lounge.wav"],
+  ["hornWah", "Chords & Stabs/Horn Stab Wah Soul.wav"], ["brassWah", "Chords & Stabs/Brass Stab Wah Soul.wav"],
+  ["horn", "Chords & Stabs/Horn Stab Single.wav"], ["clav", "Chords & Stabs/Clav Chord CMaj.wav"],
+  ["orch", "Drums/FX Hit/OrchHit Vinyl 1.wav"], ["vocoder", "Drums/FX Hit/Vox Vocoder Scratch 2.aif"],
+  ["scratch", "Drums/FX Hit/FX Scratch Slackjaw.wav"], ["timbale", "Drums/Timbales/Timbales High Open-Hard.aif"],
+  ["flexi", "Drums/Misc Percussion/Flexitone 1.wav"], ["guiro", "Drums/Misc Percussion/Perc Vintage Guiro.aif"],
 ];
 const REST = "................";
-const SNAPS = "....x.......x...";
 export const WILDCARD: [string, Partial<Record<WildVoice, string>>][] = [
-  ["Hey Crowd", { hey: REST + "............X..." }],
-  ["Check It Out", { checkItOut: "X..............." + REST }],
-  ["Yeah Snaps", { yeah: REST + "x...............", snap: SNAPS + SNAPS }],
-  ["Wha", { wha: "......x......." + ".." + "......x...x....." }],
-  ["Scratch Chop", { scratch: "....x.....o....." + "....x...x.o....." }],
-  ["Rubber Duck", { duck: REST + "..........x.....", blop: "..o...o...o...o." + "..o...o........." }],
-  ["Breather", { inhale: "..............x." + "..............x.", snap: SNAPS + SNAPS }],
-  ["Vibraslap", { vibraslap: "x..............." + REST, blop: REST + "..x...x...x...x." }],
-  ["Blop Bubbles", { blop: "..x..o....x..o.." + "..x..o....x.x.x." }],
-  ["Hey Yeah", { hey: "x..............." + REST, yeah: REST + "........x......." }],
-  ["Call and Response", { checkItOut: "x..............." + REST, scratch: REST + "....x.....x....." }],
-  ["Snap Back", { snap: SNAPS + "....x.......x..o", wha: REST + "..............x." }],
+  ["Wah Horns", { hornWah: "......x.....x..." + "...x......x....." }],
+  ["Brass Answer", { brassWah: "x..........x...." + REST, horn: REST + "....x..x......x." }],
+  ["Clav Chops", { clav: "..x..x....x..x.." + "..x..x...x.x..x." }],
+  ["Orch Hit", { orch: "X..............." + "..........x.x..." }],
+  ["Vocoder Cuts", { vocoder: "....x.......x..." + "....x...x.x....." }],
+  ["Scratch and Stab", { scratch: "....x.......x..." + REST, hornWah: REST + "......x...x....." }],
+  ["Timbale Fill", { timbale: "..x.....x.x....." + "..x.....x.x.xxxx" }],
+  ["Flexitone", { flexi: "x.........x....." + "x.....x.........", guiro: "..x...x...x...x." + "..x...x...x...x." }],
+  ["Horn Section", { horn: "x..x..x........." + "x..x..x...x.x...", brassWah: REST + "..............x." }],
+  ["Clav and Guiro", { clav: "...x...x...x...x" + "...x...x...x..xx", guiro: "x...x...x...x..." + "x...x...x...x..." }],
+  ["Orch Stabs", { orch: "x..x..x........." + "x..x..x.....x...", timbale: REST + "..............xx" }],
+  ["Funk Riot", { hornWah: "......x........." + "......x.........", clav: "..x.......x..x.." + "..x.......x....." , scratch: REST + "............x...", timbale: REST + "..............xx" }],
 ];
 
 export function drumLine<V extends string>(name: string, voices: Partial<Record<V, string>>, pads: Record<V, number>): Line {

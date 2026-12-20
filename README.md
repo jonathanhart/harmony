@@ -121,7 +121,7 @@ Limits you choose to play by, switched from the bridge (`src/rules.ts`). Mapping
 | B | 2 Hats | Hats, snares and claps | 909 Core Kit |
 | C | 3 Percussion | Hand percussion: congas, shakers, cowbell | Percussion Core Kit |
 | D | 4 Bass | Sub basslines, in key | Sub808Bass |
-| E | 5 Wildcard | The funky random one: vocal hits, scratches, snaps | Drum Rack of Core Library one-shots |
+| E | 5 Wildcard | The funky random one: horn stabs, clav, orchestra hits, scratches | Drum Rack of Core Library one-shots |
 
 A to D build the groove; E throws things on top. The full loop set (`bun run loops`) has all 12 rows of every slot.
 

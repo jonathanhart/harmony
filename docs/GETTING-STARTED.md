@@ -14,7 +14,7 @@ Harmony turns that board into a music machine for your computer. **Put a card do
 | 2nd | **B** | Hats, snares and claps |
 | 3rd | **C** | Bongos, shakers, cowbell |
 | 4th | **D** | Bass |
-| 5th (right) | **E** | The wildcard: shouts, scratches, a rubber duck |
+| 5th (right) | **E** | The wildcard: horn stabs, clav, orchestra hits, scratches |
 
 Everything plays in time and in tune, so there are no wrong moves. Try anything.
 

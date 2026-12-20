@@ -106,16 +106,19 @@ PRESETS = {
     "Wildcard": ("instruments", ["Drum Rack"]),  # empty; PAD_SAMPLES fills it
 }
 # Racks Harmony builds itself: one Core Library sample per pad, from note 36 up, loaded through the
-# browser (under Samples/Drums) like a drag onto the pad. Must match WILDCARD_SAMPLES in src/tools/drums.ts.
+# browser (under Samples/Drums, or Samples itself for NOT_DRUMS) like a drag onto the pad. Must match
+# WILDCARD_SAMPLES in src/tools/drums.ts.
 PAD_SAMPLES = {
     "Wildcard": [
-        ["FX Hit", "Vox Hey Crowd.aif"], ["FX Hit", "Vox Yeah Ironman.wav"],
-        ["FX Hit", "Vox Check It Out.wav"], ["FX Hit", "Vocal Shout Wha.aif"],
-        ["FX Hit", "Vox Inhale.wav"], ["FX Hit", "FX Scratch Slackjaw.wav"],
-        ["Snare", "Snare Rubber Duck.wav"], ["Wood", "Wood-Vibraslap.aif"],
-        ["FX Hit", "FX Perc Blop.aif"], ["Clap", "Snap Lounge.wav"],
+        ["Chords & Stabs", "Horn Stab Wah Soul.wav"], ["Chords & Stabs", "Brass Stab Wah Soul.wav"],
+        ["Chords & Stabs", "Horn Stab Single.wav"], ["Chords & Stabs", "Clav Chord CMaj.wav"],
+        ["FX Hit", "OrchHit Vinyl 1.wav"], ["FX Hit", "Vox Vocoder Scratch 2.aif"],
+        ["FX Hit", "FX Scratch Slackjaw.wav"], ["Timbales", "Timbales High Open-Hard.aif"],
+        ["Misc Percussion", "Flexitone 1.wav"], ["Misc Percussion", "Perc Vintage Guiro.aif"],
     ],
 }
+# Pad samples that live beside Samples/Drums rather than in it.
+NOT_DRUMS = ("Chords & Stabs",)
 PAD_BASE = 36
 # Audio effects loaded after a track's instrument, with parameter settings as fractions of each
 # knob's range. Drum Buss makes slot A's kick hit the floor: drive, transients and low-end boom.
@@ -408,7 +411,7 @@ class Harmony(ControlSurface):
                     len(pad.chains) and pad.name.rsplit(".", 1)[0] == path[-1].rsplit(".", 1)[0]):
                 continue
             browser = Live.Application.get_application().browser
-            item = self._find_sample(browser, path)
+            item = self._find_sample(browser, path, None if path[0] in NOT_DRUMS else "Drums")
             if item is None:
                 if getattr(self, "_sample_misses", 0) >= 3:  # searching is slow; don't stall Live for good
                     self.log_message("Harmony: giving up on %s's samples this session" % track.name)

@@ -26,7 +26,7 @@ A to D build the groove, E is the wildcard (2026-12-20: "i want E to just be tha
 | B | Hats, snares and claps |
 | C | Hand percussion |
 | D | Sub bass, in key |
-| E | Wildcard: shouts, scratches, a rubber duck |
+| E | Wildcard: horn stabs, clav, orchestra hits, scratches |
 
 Vibes (E cards switching styles) and the chord track are gone: the chords were boring. The vibe files stay in `src/tools/vibes/` but nothing builds from them.
 
