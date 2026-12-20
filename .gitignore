@@ -4,3 +4,4 @@ live/**/Samples/
 live/**/Backup/
 live/*Project/
 *.before-*.json
+bridge.log

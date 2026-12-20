@@ -29,7 +29,14 @@ const PALETTE: Rgb[] = [
   { r: 0, g: 1, b: 0.3 }, { r: 1, g: 0, b: 0.5 }, { r: 0, g: 1, b: 1 }, { r: 1, g: 1, b: 1 },
 ];
 
-const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 23), ...a);
+// Everything the bridge says also goes to bridge.log (gitignored), so a glitch can be looked at afterwards.
+const LOG_FILE = Bun.file(`${ROOT}bridge.log`).writer();
+const log = (...a: unknown[]) => {
+  const line = [new Date().toISOString().slice(11, 23), ...a];
+  console.log(...line);
+  LOG_FILE.write(line.map(String).join(" ") + "\n");
+  LOG_FILE.flush();
+};
 
 const cards = await Cards.load(`${ROOT}cards.json`);
 const deck = await Deck.load(`${ROOT}mappings.json`);
@@ -40,8 +47,10 @@ const rules: Rules = { ownSpot: process.argv.includes("--own-spot") };
 let lastPlayed: { card: number; location: string } | null = null;
 const REPLACE_FILE = `${ROOT}loops-to-replace.txt`;
 // The daemon polls back to back, so a lift has to hold this long, not just for one more poll,
-// before the track stops. Placing a card is never delayed.
-const LIFT_CONFIRM_MS = 100;
+// before the track stops. Placing a card is never delayed. 400 ms, not 100 (2026-12-20, "getting buggy
+// here and there"): a card just set down can drop out of the board's reads for a few hundred ms, which
+// stopped its loop. Stops wait for the bar line anyway, so a slower lift costs almost nothing.
+const LIFT_CONFIRM_MS = 400;
 const tracker = new SlotTracker(LIFT_CONFIRM_MS);
 const slotColour: (Rgb | null)[] = new Array(SLOTS).fill(null);
 let connected = false;
