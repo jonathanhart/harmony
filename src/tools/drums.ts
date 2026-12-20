@@ -53,7 +53,7 @@ export const PERCUSSION: [string, Partial<Record<PercVoice, string>>][] = [
   ["Clave Son", { clave: "x..x..x...x.x..." + "..x.x...x..x...." }],
   ["Cowbell Disco", { cowbell: "..x...x...x...x.", shaker: "oxoxoxoxoxoxoxox" }],
   ["Tambourine Lift", { tambourine: "....x.......x...", tambShake: "xoxoxoxoxoxoxoxo" }],
-  ["Triangle Shimmer", { triangleMute: "xx.xxx.xxx.xxx.x", triangle: "..x.......x....." }],
+  ["Triangle Shimmer", { triangle: "x.......x.......", triangleMute: "..x...x...x..x.x", bongoLow: "......x.......x." }],
   ["Cabasa Drive", { cabasa: "xoxxxoxxxoxxxoxx", congaLow: "......x.......x." }],
   ["Wood Block Tick", { woodBlock: "..x..x....x..x..", shaker: "o.o.o.o.o.o.o.o." }],
   ["Latin House", { congaHigh: "..x...x...x..x.x", congaLow: "x.....x.....x...", cowbell: "x...x...x...x...", shaker: "oxoxoxoxoxoxoxox" }],
