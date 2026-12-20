@@ -13,54 +13,22 @@ How a set behaves when you play it, and how Percy (an AI) will join in. Written 
 | Swap (lift, drop another) | The new loop takes over on the **next bar line**, seamlessly. |
 | Drop the card that's already playing | Nothing changes. It keeps playing, in phase. |
 | Lift and put back the same card within a bar | It keeps playing; the stop is cancelled. |
-| Drop an E card with no B, C or D down (a kick is fine) | The vibe plays its drums and bass (row 1) on the next bar. Lift E and they stop at the end of the bar. |
-| Drop an E card with other cards down | On the **next bar line**, every B, C and D loop that's playing switches to the same row in the new vibe. Empty spots stay empty. |
 
 **No exceptions: every card waits for the one.** Even a card the board reads a hair after the bar line waits for the next bar, so every part comes in on its downbeat. (Until 2026-12-20 a card read within 200 ms of the line jumped in straight away, partway into the loop. It skipped the downbeat and "kicks right off", so it's gone. `GRACE_MS` in `Harmony.py` brings it back.)
 
-## Vibes: the E cards
+## The slots
 
-**E doesn't play a loop. It picks the vibe.** A is always your kick, the floor under everything. B, C and D are the vibe's drums, bass and chords, and every vibe has its own. House keeps your vocal-hit wildcard on D.
+A to D build the groove, E is the wildcard (2026-12-20: "i want E to just be that wildcard funky random thing. and A-D are building the fundamentals").
 
-| Card | Vibe | B drums | C bass | D chords |
-|---|---|---|---|---|
-| E1 | House | 909 hats | hand percussion | vocal-hit wildcard |
-| E2 | Electro | 808 claps, cowbell and congas | Sub808 bass | E-piano maj7 |
-| E3 | Soul | Heritage Kit, laid back | piano bass | Rhodes maj7s |
-| E4 | Disco | 707 | octave bass guitar | piano |
-| E5 | Garage | 808, shuffled 2-step | Muugy speed-garage bass | organ |
-| E6 | Latin | C78 congas, bongos, clave | tumbao | piano |
-| E7 | Gospel | claps and tambourine | bass guitar runs | church organ |
-| E8 | Jazz | acoustic kit, swing ride | walking bass | piano voicings |
-| E9 | Dub | one-drop | bass guitar | organ |
-| E10 | HipHop | half-time boom-bap | bass guitar | dusty Rhodes |
-| E11 | Bossa | sidestick clave | root-fifth bass | soft piano |
-| E12 | Acid | 909 hats | the acid squelch | house piano |
+| Slot | Plays |
+|---|---|
+| A | Kick, the floor under everything |
+| B | Hats, snares and claps |
+| C | Hand percussion |
+| D | Sub bass, in key |
+| E | Wildcard: shouts, scratches, a rubber duck |
 
-**D is chords you can just lay down:** held chords, two a bar at most, no riffs, runs or stabs (2026-12-18: "i can't throw a chord down with a bunch of 2nd grade look at me crap"; `chordProblem` in `src/tools/vibes/palette.ts` enforces it).
-
-**Every row is meant to be heard.** A card that drops a row with a hit or two a bar sounds like it didn't work, so every vibe row has at least 6 drum hits or 4 bass notes a bar (`src/tools/vibes/check.ts` refuses thinner ones).
-
-- **E always lands.** With no B, C or D card down (your kick can be), an E card plays its vibe's drums and bass, so you hear the style straight away ("absolute silent. No music.", 2026-12-20; `VIBE_FILLS_ALONE` in `Harmony.py`); a card you drop on B or C takes that spot over. With other cards down, every B, C and D loop that's playing moves to the same row of the new vibe on the next bar ("WHY NOT E?!", 2026-12-20; `VIBE_MOVES_PLAYING`). Empty spots stay empty: on 12-18, swapping *and* filling together was "so over the top... jarring" (`VIBE_FILLS_EMPTY` stays off).
-- **Lifting E keeps the vibe** until the next E card.
-- **The set opens in House**, before any E card is down.
-- **Same tempo, same key.** Everything is 124 BPM in A minor, so any vibe sits on your kick and the Pitch knob still moves the whole set.
-- **Every sound plays in Live 10 Standard:** drum kits, Simpler presets, and Live's own bass guitar sample, tuned by measuring its pitch. No Suite synths.
-
-**One card per letter.** Every card plays on its own letter's track, whichever spot it's on. Two D cards on the board fight over the D track and the last one wins.
-
-### How fast is the board?
-
-Measured on our board (firmware C3410_CSR_GTR_PR02), with all five cards down:
-
-- Every spot is read every **~180 ms** (Tiny read size, all slots per poll).
-- A card dropped is seen within **~0.2 s**. A card lifted is confirmed within **~0.2–0.4 s** (a lift must show on two reads, 100 ms apart, so a flickering read can't stop a track).
-
-Before 2026-12-17 the poll asked for an undefined read size and the board took ~190 ms *per card*: over 0.8 s with four cards down. See `board/DropMixBoard.swift`.
-
-### Levels
-
-The tracks sit at 0 dB and the **master carries the headroom (−10 dB)**. Rebuilding the set keeps whatever master level you last saved.
+Vibes (E cards switching styles) and the chord track are gone: the chords were boring. The vibe files stay in `src/tools/vibes/` but nothing builds from them.
 
 ## Duet mode (planned)
 

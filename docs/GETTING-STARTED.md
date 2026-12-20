@@ -11,10 +11,10 @@ Harmony turns that board into a music machine for your computer. **Put a card do
 | Spot | Letter | What it plays |
 |---|---|---|
 | 1st (left) | **A** | Kick drum: the big "boom boom boom boom" |
-| 2nd | **B** | Drums: the hats, snares and claps of the vibe that's on |
-| 3rd | **C** | Bass (in House: bongos, shakers, cowbell) |
-| 4th | **D** | Chords to lay down (in House: shouts, scratches, a rubber duck) |
-| 5th (right) | **E** | The vibe: House, Electro, Soul, Disco, Garage... your next B, C and D cards play in it |
+| 2nd | **B** | Hats, snares and claps |
+| 3rd | **C** | Bongos, shakers, cowbell |
+| 4th | **D** | Bass |
+| 5th (right) | **E** | The wildcard: shouts, scratches, a rubber duck |
 
 Everything plays in time and in tune, so there are no wrong moves. Try anything.
 
