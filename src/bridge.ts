@@ -30,6 +30,7 @@ const PALETTE: Rgb[] = [
 ];
 
 // Everything the bridge says also goes to bridge.log (gitignored), so a glitch can be looked at afterwards.
+await Bun.write(`${ROOT}bridge.log`, ""); // writer() alone overwrites in place, leaving the last run's tail
 const LOG_FILE = Bun.file(`${ROOT}bridge.log`).writer();
 const log = (...a: unknown[]) => {
   const line = [new Date().toISOString().slice(11, 23), ...a];
