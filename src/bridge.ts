@@ -120,6 +120,9 @@ async function apply(change: SlotChange) {
     const { entry, isNew } = await cards.indexOf(change.state.key);
     const stack = change.state.count > 1 ? ` (stack of ${change.state.count})` : "";
     log(`slot ${slot}: ${change.type} ${ctiHex(change.state.key)}${stack} → card ${entry.index}${isNew ? " [new card]" : ""}`);
+    // A fast swap (new card down inside LIFT_CONFIRM_MS of the old one leaving) never reads as a lift,
+    // so it arrives as "changed" with a new key: launch it like a fresh drop (2026-12-20).
+    const launch = change.type === "placed" || (change.type === "changed" && change.previous.key !== change.state.key);
     if (mapping && change.type === "placed") {
       const location = await deck.assign(entry.index);
       log(location
@@ -139,12 +142,12 @@ async function apply(change: SlotChange) {
     if (at) {
       if (!mapping) log(`  card ${entry.index} = ${location}`);
       // Only with a gate to follow: Live holds the location until the slot's next launch.
-      if (change.type === "placed") { midi(...locationMessage(slot, at.slot, at.row)); lastPlayed = { card: entry.index, location: location! }; }
+      if (launch) { midi(...locationMessage(slot, at.slot, at.row)); lastPlayed = { card: entry.index, location: location! }; }
     } else if (!mapping) log(`  card ${entry.index} isn't mapped: steps through slot ${slot + 1}'s clips`);
     // Card-specific note first, slot gate LAST: Ableton MIDI-learns the last Note On it hears,
     // so dropping a card in Map mode binds the slot (any card), not this one card.
     midi(...trigger(slotChannel(slot), entry.index));
-    if (change.type === "placed") midi(noteOn(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot)));
+    if (launch) midi(noteOn(CONTROL_CHANNEL, SLOT_GATE_NOTE(slot)));
     slotColour[slot] = PALETTE[entry.index % PALETTE.length]!;
   }
   pushLights();
