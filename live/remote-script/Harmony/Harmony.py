@@ -81,7 +81,10 @@ CLIP_CHOICE = "advance"
 # 2026-12-17: half a bar of grace felt "messy, too responsive"; the bar is the rule, latency the only
 # excuse. LEAD_MS is how long Live takes to start a clip fired from here; the "grace" log lines
 # measure it (aim for err ~0).
-GRACE_MS = 200.0  # one board read and a little; covers hardware, not hesitation
+# 2026-12-20: "when i throw down a card it kicks right off. we need a 4 kick patience." A grace start
+# jumps in mid-bar, skips the downbeat and measured 25 ms early. So no grace: every card waits for the
+# next bar line and comes in on the one. Raise this again only if he asks for the late-catch back.
+GRACE_MS = 0.0  # was 200: one board read and a little
 LEAD_MS = 1.5  # measured: 10 ms put grace starts 8.5 ms early
 
 # The in-key lines are written in C minor, so Pitch's value names the key.
@@ -199,7 +202,7 @@ class Harmony(ControlSurface):
         self._pending_start = {}  # (track, row) -> (slot, its real start marker, the bar it belongs to, ticks waited)
         self._vibe = VIBE_NAMES[0] if VIBE_NAMES else None  # the set opens in the first vibe
         self._auto = {}  # track slot (2-4) -> track an E card started there, because no card was down
-        self.log_message("Harmony: loaded, %d vibes%s" % (len(VIBE_NAMES), " (starting in %s)" % self._vibe if self._vibe else ""))
+        self.log_message("Harmony: loaded, %d vibes%s; grace %d ms" % (len(VIBE_NAMES), " (starting in %s)" % self._vibe if self._vibe else "", GRACE_MS))
         self.show_message("Harmony: DropMix connected")
 
     # Ask Live to forward the notes we care about to receive_midi instead of mapping them.

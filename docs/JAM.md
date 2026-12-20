@@ -16,7 +16,7 @@ How a set behaves when you play it, and how Percy (an AI) will join in. Written 
 | Drop an E card with no B, C or D down (a kick is fine) | The vibe plays its drums and bass (row 1) on the next bar. Lift E and they stop at the end of the bar. |
 | Drop an E card with other cards down | On the **next bar line**, every B, C and D loop that's playing switches to the same row in the new vibe. Empty spots stay empty. |
 
-**The one exception is the board's own reading time.** The board reads all five spots about every 180 ms. A card you put down *before* the bar line, but that the board only read *just after* it (within 200 ms), still counts for that bar. It starts straight away, jumping into the loop exactly where it would have been, so it's in time. That covers the hardware, not hesitation: a card dropped late waits for the next bar.
+**No exceptions: every card waits for the one.** Even a card the board reads a hair after the bar line waits for the next bar, so every part comes in on its downbeat. (Until 2026-12-20 a card read within 200 ms of the line jumped in straight away, partway into the loop. It skipped the downbeat and "kicks right off", so it's gone. `GRACE_MS` in `Harmony.py` brings it back.)
 
 ## Vibes: the E cards
 
