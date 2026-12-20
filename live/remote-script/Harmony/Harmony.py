@@ -930,13 +930,13 @@ class Harmony(ControlSurface):
     # TODO: the "_harmony_watched" marker doesn't stick on Live's clip objects, so a re-launched
     # clip gets a second listener and its start is logged twice. Harmless; track watched clips in a dict.
     def _watch(self, slot, clip):
-        # Log the song position when the clip actually starts, to verify launch quantization.
+        # Log the song position when the clip actually starts and stops, to verify quantization.
         if getattr(clip, "_harmony_watched", False):
             return
 
         def on_playing():
-            if clip.is_playing:
-                self.log_message("Harmony: slot %d started at beat %.3f" % (slot, self.song().current_song_time))
+            verb = "started" if clip.is_playing else "stopped"
+            self.log_message("Harmony: slot %d %s %s at beat %.3f" % (slot, clip.name, verb, self.song().current_song_time))
 
         clip.add_playing_status_listener(on_playing)
         try:
