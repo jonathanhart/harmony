@@ -164,6 +164,9 @@ VIBES_TRACK = "Vibes"
 # an E card changes nothing you can hear; the next B or C card you drop plays in its vibe.
 VIBE_MOVES_PLAYING = False  # on: B and C loops playing jump to the same row of the new vibe, on the bar
 VIBE_FILLS_EMPTY = False  # on: empty B and C spots play the vibe's row 1 while the E card is down
+# 2026-12-20: an E card alone on the board was "absolute silent. No music." So when E is the only
+# card down, it plays the vibe's drums and bass (row 1) itself; with any other card down it stays quiet.
+VIBE_FILLS_ALONE = True
 
 
 def _read_vibes():
@@ -867,7 +870,8 @@ class Harmony(ControlSurface):
             else:
                 track.stop_all_clips()  # quantized: out on the same bar line the new one comes in
             moved.append(self._label(new, row))
-        started = self._fill(board, now) if VIBE_FILLS_EMPTY else []
+        alone = all(s == board or t is None for s, t in enumerate(self._slot_track))
+        started = self._fill(board, now) if VIBE_FILLS_EMPTY or (VIBE_FILLS_ALONE and alone) else []
         self.show_message("Harmony: vibe %s" % vibe)
         self.log_message("Harmony: vibe %s -> %s%s, moving %s; E plays %s" % (
             was, vibe, " now (grace)" if now else " on the next bar", ", ".join(moved) or "nothing", ", ".join(started) or "nothing"))

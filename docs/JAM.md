@@ -13,7 +13,8 @@ How a set behaves when you play it, and how Percy (an AI) will join in. Written 
 | Swap (lift, drop another) | The new loop takes over on the **next bar line**, seamlessly. |
 | Drop the card that's already playing | Nothing changes. It keeps playing, in phase. |
 | Lift and put back the same card within a bar | It keeps playing; the stop is cancelled. |
-| Drop an E card | Nothing you can hear changes. The **next B, C or D card** you drop plays in that vibe. |
+| Drop an E card on its own | The vibe plays its drums and bass (row 1) on the next bar. Lift E and they stop at the end of the bar. |
+| Drop an E card with other cards down | Nothing you can hear changes. The **next B, C or D card** you drop plays in that vibe. |
 
 **The one exception is the board's own reading time.** The board reads all five spots about every 180 ms. A card you put down *before* the bar line, but that the board only read *just after* it (within 200 ms), still counts for that bar. It starts straight away, jumping into the loop exactly where it would have been, so it's in time. That covers the hardware, not hesitation: a card dropped late waits for the next bar.
 
@@ -40,7 +41,7 @@ How a set behaves when you play it, and how Percy (an AI) will join in. Written 
 
 **Every row is meant to be heard.** A card that drops a row with a hit or two a bar sounds like it didn't work, so every vibe row has at least 6 drum hits or 4 bass notes a bar (`src/tools/vibes/check.ts` refuses thinner ones).
 
-- **E is quiet.** Dropping an E card changes nothing that's playing. Your next B, C or D card plays in its vibe, so you bring the new style in yourself, one part at a time. (It used to swap everything on the bar and fill empty spots itself: "so over the top... jarring", 2026-12-18. Both are switches in `Harmony.py`, `VIBE_MOVES_PLAYING` and `VIBE_FILLS_EMPTY`.)
+- **E alone plays; E with company is quiet.** On an empty board an E card plays its vibe's drums and bass, so you hear the style straight away ("absolute silent. No music.", 2026-12-20; `VIBE_FILLS_ALONE` in `Harmony.py`). A card you drop on B or C takes that spot over. With other cards down, dropping an E card changes nothing that's playing. Your next B, C or D card plays in its vibe, so you bring the new style in yourself, one part at a time. (It used to swap everything on the bar and fill empty spots itself: "so over the top... jarring", 2026-12-18. Both are switches in `Harmony.py`, `VIBE_MOVES_PLAYING` and `VIBE_FILLS_EMPTY`.)
 - **Lifting E keeps the vibe** until the next E card.
 - **The set opens in House**, before any E card is down.
 - **Same tempo, same key.** Everything is 124 BPM in A minor, so any vibe sits on your kick and the Pitch knob still moves the whole set.
