@@ -14,7 +14,7 @@ Harmony turns that board into a music machine for your computer. **Put a card do
 | 2nd | **B** | Drums: the hats, snares and claps of the vibe that's on |
 | 3rd | **C** | Bass (in House: bongos, shakers, cowbell) |
 | 4th | **D** | Chords to lay down (in House: shouts, scratches, a rubber duck) |
-| 5th (right) | **E** | The vibe: House, Funk, Soul, Disco, Garage... your next B, C and D cards play in it |
+| 5th (right) | **E** | The vibe: House, Electro, Soul, Disco, Garage... your next B, C and D cards play in it |
 
 Everything plays in time and in tune, so there are no wrong moves. Try anything.
 

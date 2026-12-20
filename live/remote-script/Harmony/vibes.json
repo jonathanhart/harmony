@@ -2,7 +2,7 @@
  "note": "written by src/tools/make-loop-set.ts; read by Harmony.py",
  "vibes": [
   "House",
-  "Funk",
+  "Electro",
   "Soul",
   "Disco",
   "Garage",
@@ -24,28 +24,26 @@
   "House Wildcard": {
    "as": "Wildcard"
   },
-  "Funk Drums": {
-   "kit": "Heritage Kit"
+  "Electro Drums": {
+   "kit": "808 Core Kit"
   },
-  "Funk Bass": {
-   "sample": [
-    "Chords & Stabs",
-    "Bass Guitar Note F.aif"
-   ],
-   "settings": {
-    "Transpose": [
-     "=",
-     31
+  "Electro Bass": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Bass",
+     "Sub808Bass"
     ]
-   }
+   ]
   },
-  "Funk Chords": {
+  "Electro Chords": {
    "preset": [
     "instruments",
     [
      "Simpler",
      "Piano & Keys",
-     "Clav Delaychord"
+     "E-Piano CMaj7 Chord"
     ]
    ]
   },

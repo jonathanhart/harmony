@@ -25,7 +25,7 @@ How a set behaves when you play it, and how Percy (an AI) will join in. Written 
 | Card | Vibe | B drums | C bass | D chords |
 |---|---|---|---|---|
 | E1 | House | 909 hats | hand percussion | vocal-hit wildcard |
-| E2 | Funk | Heritage Kit ghost-note pockets | bass guitar | clav |
+| E2 | Electro | 808 claps, cowbell and congas | Sub808 bass | E-piano maj7 |
 | E3 | Soul | Heritage Kit, laid back | piano bass | Rhodes maj7s |
 | E4 | Disco | 707 | octave bass guitar | piano |
 | E5 | Garage | 808, shuffled 2-step | Muugy speed-garage bass | organ |

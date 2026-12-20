@@ -121,7 +121,7 @@ Limits you choose to play by, switched from the bridge (`src/rules.ts`). Mapping
 | B | 2 <Vibe> Drums | The vibe's drums, never a kick: 4 rows of each vibe | A drum kit per vibe (909, Heritage, 707, 808, C78, SessionDry...) |
 | C | 3 <Vibe> Bass | The vibe's bass: 4 rows of each | Bass guitar, piano bass, Muugy, 808 sub, the acid synth |
 | D | 4 <Vibe> Chords | The vibe's chord bed: held chords only, 8 rows of each (House: the vocal-hit wildcard) | Clav, Rhodes, piano, organ (House: Drum Rack of Core Library one-shots) |
-| E | 5 Vibes | 10 vibes, one per card: House, Funk, Soul, Disco, Garage, Latin, Gospel, Jazz, Dub, HipHop. **An E card picks the vibe the next B, C and D cards play in on the next bar**, keeping their rows | No sound of its own |
+| E | 5 Vibes | 10 vibes, one per card: House, Electro, Soul, Disco, Garage, Latin, Gospel, Jazz, Dub, HipHop. **An E card picks the vibe the next B, C and D cards play in on the next bar**, keeping their rows | No sound of its own |
 
 The full loop set (`bun run loops`) has all 12 rows of every part and 12 vibes (Acid is the 12th). See [docs/JAM.md](docs/JAM.md#vibes-the-e-cards) for how a switch plays.
 

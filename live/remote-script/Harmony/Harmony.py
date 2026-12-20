@@ -154,7 +154,7 @@ PAD_SETTINGS = {
 PRESET_LOAD_TRIES = 200  # one per ~2 s, while Live's browser finishes indexing; a vibe set is ~60 loads
 
 # Vibes (src/tools/vibes.ts, docs/JAM.md): slot E doesn't play a loop, it picks the vibe B, C and D
-# play in. Every vibe has its own tracks, named "<slot> <Vibe> <Part>" ("3 Funk Bass"); a card plays
+# play in. Every vibe has its own tracks, named "<slot> <Vibe> <Part>" ("3 Electro Bass"); a card plays
 # its row on the track of the vibe that's on. E's track ("5 Vibes") holds one silent clip per vibe,
 # named for it: drop E3 and every B and C loop playing moves to the same row of vibe 3 on the next
 # bar. Lifting E keeps the vibe. vibes.json, written beside this script by make-loop-set.ts, names
@@ -826,7 +826,7 @@ class Harmony(ControlSurface):
         return on or mine
 
     def _vibe_of(self, track):
-        """The vibe a track plays in ("3 Funk Bass" -> "Funk"), or None for one that isn't a vibe's."""
+        """The vibe a track plays in ("3 Electro Bass" -> "Electro"), or None for one that isn't a vibe's."""
         words = track.name.split(" ")
         return words[1] if len(words) >= 3 and self._slot_of(track) and words[1] in VIBE_NAMES else None
 
@@ -997,7 +997,7 @@ class Harmony(ControlSurface):
 
     def _log_state(self):
         """One line with what the set is doing, so the log always says where things stand:
-        "state: vibe Funk | A A8 card | B B1 E | C C12 card | D - | E E2 card". "card" is a card on the
+        "state: vibe Electro | A A8 card | B B1 E | C C12 card | D - | E E2 card". "card" is a card on the
         board; "E" is the E card's own part; "?" is playing with neither (a click in Live)."""
         tracks = list(self.song().tracks)
         owned = set(t for t in self._slot_track if t is not None)

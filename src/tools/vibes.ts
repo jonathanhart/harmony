@@ -15,7 +15,7 @@ import { HAT_LINES, PERCUSSION_LINES, WILDCARD_LINES } from "./drums";
 import { ACID_LINES, ACID_ROOT, type Line } from "./keyed";
 import { build, vibe, type Vibe } from "./vibes/palette";
 import { ACID_CHORDS } from "./vibes/acid-chords";
-import { FUNK } from "./vibes/funk";
+import { ELECTRO } from "./vibes/electro";
 import { SOUL } from "./vibes/soul";
 import { DISCO } from "./vibes/disco";
 import { GARAGE } from "./vibes/garage";
@@ -48,6 +48,6 @@ const ACID: Vibe = { name: "Acid", colour: 25, parts: [
 ] };
 
 /** E1..E12, in card order. The set opens in the first. */
-export const VIBES: Vibe[] = [HOUSE, ...[FUNK, SOUL, DISCO, GARAGE, LATIN, GOSPEL, JAZZ, DUB, HIPHOP, BOSSA].map(vibe), ACID];
+export const VIBES: Vibe[] = [HOUSE, ...[ELECTRO, SOUL, DISCO, GARAGE, LATIN, GOSPEL, JAZZ, DUB, HIPHOP, BOSSA].map(vibe), ACID];
 export const ROWS = 12;
 
