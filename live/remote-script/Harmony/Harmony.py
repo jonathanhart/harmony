@@ -159,13 +159,14 @@ PRESET_LOAD_TRIES = 200  # one per ~2 s, while Live's browser finishes indexing;
 # Core Library sample, or "as" one of the PRESETS above).
 VIBES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vibes.json")
 VIBES_TRACK = "Vibes"
-# What an E card does besides loading its vibe. Both off since 2026-12-18: swapping the loops that
-# were playing, and filling empty spots with the vibe's row 1, was "so over the top... jarring". Now
-# an E card changes nothing you can hear; the next B or C card you drop plays in its vibe.
-VIBE_MOVES_PLAYING = False  # on: B and C loops playing jump to the same row of the new vibe, on the bar
+# What an E card does besides loading its vibe. On 2026-12-18 swapping the playing loops AND filling
+# empty spots together was "so over the top... jarring", so both went off. On 2026-12-20 a quiet E with
+# cards down "didn't land" ("WHY NOT E?!"), so the swap is back on its own: on the next bar every B, C
+# and D loop playing moves to the same row of the new vibe. Empty spots stay empty.
+VIBE_MOVES_PLAYING = True  # on: B, C and D loops playing jump to the same row of the new vibe, on the bar
 VIBE_FILLS_EMPTY = False  # on: empty B and C spots play the vibe's row 1 while the E card is down
-# 2026-12-20: an E card alone on the board was "absolute silent. No music." So when E is the only
-# card down, it plays the vibe's drums and bass (row 1) itself; with any other card down it stays quiet.
+# 2026-12-20: an E card alone on the board was "absolute silent. No music." So when no B, C or D card
+# is down (a kick on A is fine: E over a kick was still silent), it plays the vibe's drums and bass (row 1).
 VIBE_FILLS_ALONE = True
 
 
@@ -261,6 +262,7 @@ class Harmony(ControlSurface):
                 self._send_midi((CC | STATE_CHANNEL, STATE_CC_BASE + slot, state))
                 sent[slot] = state
         self._sent_states = sent
+        self._listen()
         if self._pending_start:
             self._restore_starts()
         if not self._key_params and self._state_ticks == 0:
@@ -870,7 +872,7 @@ class Harmony(ControlSurface):
             else:
                 track.stop_all_clips()  # quantized: out on the same bar line the new one comes in
             moved.append(self._label(new, row))
-        alone = all(s == board or t is None for s, t in enumerate(self._slot_track))
+        alone = all(self._slot_track[s] is None for s in (1, 2, 3))  # the kick doesn't count
         started = self._fill(board, now) if VIBE_FILLS_EMPTY or (VIBE_FILLS_ALONE and alone) else []
         self.show_message("Harmony: vibe %s" % vibe)
         self.log_message("Harmony: vibe %s -> %s%s, moving %s; E plays %s" % (
@@ -926,6 +928,23 @@ class Harmony(ControlSurface):
         """What goes on a card's tape: the slot's letter, then the row from 1. Slot 5 row 3 is "E3"."""
         slot = self._slot_of(list(self.song().tracks)[t]) or t + 1
         return "%s%d" % (chr(ord("A") + slot - 1), c + 1)
+
+    def _listen(self):
+        """2026-12-20 ("the only cards working seemingly are the raw techno cards"): the log said
+        loops launched, not whether they made a sound. Every ~2 s while the song plays, log the
+        loudest output-meter peak of each track with a clip playing; SILENT marks one at zero."""
+        song = self.song()
+        peaks = getattr(self, "_peaks", {})
+        if song.is_playing:
+            for track in song.tracks:
+                if track.playing_slot_index >= 0:
+                    peaks[track.name] = max(peaks.get(track.name, 0.0), track.output_meter_level)
+        self._listen_ticks = (getattr(self, "_listen_ticks", 0) + 1) % 20
+        if self._listen_ticks == 0 and peaks:
+            self.log_message("Harmony: hear: " + " | ".join(
+                "%s %.2f%s" % (name, level, " SILENT" if level < 0.01 else "") for name, level in sorted(peaks.items())))
+            peaks = {}
+        self._peaks = peaks
 
     # TODO: the "_harmony_watched" marker doesn't stick on Live's clip objects, so a re-launched
     # clip gets a second listener and its start is logged twice. Harmless; track watched clips in a dict.

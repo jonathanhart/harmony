@@ -135,6 +135,7 @@ Games are more fun with rules. Here's one you can switch on.
 | The bridge says "board scanning" and nothing else | Press the big button. Check the batteries. Close the DropMix app on any phone |
 | No Bluetooth question ever appears | System Settings → Privacy & Security → Bluetooth → turn **Terminal** on |
 | Live doesn't show "Harmony" in Control Surface | Run `live/install-remote-script.sh` again, then **quit and reopen** Live |
+| You updated Harmony and Live still acts the old way | Run `live/install-remote-script.sh` again. In Live's settings, **Link MIDI** tab, set Control Surface to **None**, then back to **Harmony**. No need to quit Live |
 | A card does nothing | Try another spot. Wipe the back of the card. Some old cards stop working; any other DropMix card can take its place |
 | A loop sounds wrong for its card | In mapping mode, type its label (like `b3`), press Return, then drop the card again |
 | A card is quiet and the bridge says `quiet, it's a B card on spot A` | The own-spot rule is on. Move the card to its own spot, or press **r** to turn the rule off |
