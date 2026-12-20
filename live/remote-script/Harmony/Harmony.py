@@ -148,7 +148,35 @@ PAD_SETTINGS = {
     # ("Kicks", 41): {"Ve Attack": ("~", 0), "Ve Decay": ("~", 250), "Ve Sustain": 0.0, "Ve Release": ("~", 30),
     #                 "Fade Out": ("~", 250)},
 }
-PRESET_LOAD_TRIES = 60  # one per ~2 s, while Live's browser finishes indexing; the D rack alone is 11 loads
+PRESET_LOAD_TRIES = 200  # one per ~2 s, while Live's browser finishes indexing; a vibe set is ~60 loads
+
+# Vibes (src/tools/vibes.ts, docs/JAM.md): slot E doesn't play a loop, it picks the vibe B, C and D
+# play in. Every vibe has its own tracks, named "<slot> <Vibe> <Part>" ("3 Funk Bass"); a card plays
+# its row on the track of the vibe that's on. E's track ("5 Vibes") holds one silent clip per vibe,
+# named for it: drop E3 and every B and C loop playing moves to the same row of vibe 3 on the next
+# bar. Lifting E keeps the vibe. vibes.json, written beside this script by make-loop-set.ts, names
+# the vibes and says where each vibe track's instrument comes from (a kit, a Simpler preset, a
+# Core Library sample, or "as" one of the PRESETS above).
+VIBES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vibes.json")
+VIBES_TRACK = "Vibes"
+# What an E card does besides loading its vibe. Both off since 2026-12-18: swapping the loops that
+# were playing, and filling empty spots with the vibe's row 1, was "so over the top... jarring". Now
+# an E card changes nothing you can hear; the next B or C card you drop plays in its vibe.
+VIBE_MOVES_PLAYING = False  # on: B and C loops playing jump to the same row of the new vibe, on the bar
+VIBE_FILLS_EMPTY = False  # on: empty B and C spots play the vibe's row 1 while the E card is down
+
+
+def _read_vibes():
+    try:
+        with open(VIBES_FILE) as f:
+            return json.load(f)
+    except (IOError, ValueError):
+        return {"vibes": [], "tracks": {}}
+
+
+VIBE_DATA = _read_vibes()
+VIBE_NAMES = VIBE_DATA.get("vibes", [])
+VIBE_TRACKS = VIBE_DATA.get("tracks", {})
 
 
 class Harmony(ControlSurface):
@@ -165,7 +193,9 @@ class Harmony(ControlSurface):
         self._key_params = []
         self._preset_tries = 0
         self._pending_start = {}  # (track, row) -> (slot, its real start marker, the bar it belongs to, ticks waited)
-        self.log_message("Harmony: loaded")
+        self._vibe = VIBE_NAMES[0] if VIBE_NAMES else None  # the set opens in the first vibe
+        self._auto = {}  # track slot (2-4) -> track an E card started there, because no card was down
+        self.log_message("Harmony: loaded, %d vibes%s" % (len(VIBE_NAMES), " (starting in %s)" % self._vibe if self._vibe else ""))
         self.show_message("Harmony: DropMix connected")
 
     # Ask Live to forward the notes we care about to receive_midi instead of mapping them.
@@ -270,8 +300,8 @@ class Harmony(ControlSurface):
         # (rack, macros, samples). One track per call: load_item acts on the selected track.
         self._preset_tries += 1
         for track in self.song().tracks:
-            name = track.name.split(" ", 1)[-1]
-            if name not in PRESETS or not track.has_midi_input:
+            name = self._kind(track)
+            if (name not in PRESETS and name not in VIBE_TRACKS) or not track.has_midi_input:
                 continue
             if any(d.type == Live.Device.DeviceType.instrument for d in track.devices):
                 if self._load_pad(track, name):
@@ -280,11 +310,18 @@ class Harmony(ControlSurface):
                     return
                 self._retune(track, name)
                 continue
+            failed = getattr(self, "_instrument_failed", set())
+            self._instrument_failed = failed
+            if track.name in failed:
+                continue
             browser = Live.Application.get_application().browser
-            root, path = PRESETS[name]
-            item = self._browse(getattr(browser, root), path)
+            item, what = self._instrument_item(browser, name)
             if item is None or not item.is_loadable:
-                self.log_message("Harmony: waiting for the browser to list %s" % "/".join(path))
+                if "sample" in VIBE_TRACKS.get(name, {}) and getattr(self, "_sample_misses", 0) >= 3:
+                    failed.add(track.name)  # searching is slow; don't hold up every other track for it
+                    self.log_message("Harmony: can't find %s; leaving %s empty this session" % (what, track.name))
+                    continue
+                self.log_message("Harmony: waiting for the browser to list %s" % what)
                 return
             self.song().view.selected_track = track
             if len(track.devices):
@@ -292,12 +329,44 @@ class Harmony(ControlSurface):
             self._unhotswap(browser)
             browser.load_item(item)
             instrument = next((d for d in track.devices if d.type == Live.Device.DeviceType.instrument), None)
-            self._apply(instrument, INSTRUMENT_SETTINGS.get(name, {}))
+            if instrument is None:
+                # Never retry: whatever the load did instead, doing it again won't help.
+                failed.add(track.name)
+                self.log_message("Harmony: loading %s gave %s no instrument; leaving it empty" % (what, track.name))
+                return
+            self._apply(instrument, self._settings(name))
             self._apply_pads(instrument, name)
-            self.log_message("Harmony: loaded %s onto %s" % (item.name, track.name))
-            self.show_message("Harmony: %s loaded onto %s. Save the set to keep it." % (path[-1], track.name))
+            self.log_message("Harmony: loaded %s onto %s (%s)" % (item.name, track.name, instrument.class_name))
+            self.show_message("Harmony: %s loaded onto %s. Save the set to keep it." % (item.name, track.name))
             return
         self._preset_tries = PRESET_LOAD_TRIES  # every track has its instrument
+
+    def _kind(self, track):
+        """The name PRESETS, EFFECTS and VIBE_TRACKS know a track by: its name after the slot number,
+        or for a vibe track that reuses an original one ("2 House Hats"), that one's ("Hats")."""
+        name = track.name.split(" ", 1)[-1]
+        return VIBE_TRACKS.get(name, {}).get("as", name)
+
+    def _instrument_item(self, browser, name):
+        """The browser item that loads a track's instrument, and a description for the log."""
+        spec = VIBE_TRACKS.get(name)
+        if spec is None:
+            root, path = PRESETS[name]
+        elif "kit" in spec:
+            root, path = "drums", [spec["kit"]]
+        elif "preset" in spec:
+            root, path = spec["preset"]
+        else:
+            # A Core Library sample: loaded onto a MIDI track, Live puts it in a Simpler.
+            return self._find_sample(browser, spec["sample"], None), "/".join(spec["sample"])
+        return self._browse(getattr(browser, root), path), "/".join(path)
+
+    def _settings(self, name):
+        """A track's instrument settings: INSTRUMENT_SETTINGS, or a vibe track's from vibes.json."""
+        if name in INSTRUMENT_SETTINGS:
+            return INSTRUMENT_SETTINGS[name]
+        settings = VIBE_TRACKS.get(name, {}).get("settings", {})
+        return dict((k, tuple(v) if isinstance(v, list) else v) for k, v in settings.items())
 
     def _retune(self, track, name):
         """Apply the current settings to devices a saved set already holds, once per session, so
@@ -308,7 +377,7 @@ class Harmony(ControlSurface):
         tuned.add(track.name)
         self._tuned = tuned
         instrument = next((d for d in track.devices if d.type == Live.Device.DeviceType.instrument), None)
-        self._apply(instrument, INSTRUMENT_SETTINGS.get(name, {}))
+        self._apply(instrument, self._settings(name))
         self._apply_pads(instrument, name)
         for _, _, class_name, settings in EFFECTS.get(name, []):
             self._apply(next((d for d in track.devices if d.class_name == class_name), None), settings)
@@ -373,8 +442,8 @@ class Harmony(ControlSurface):
         except Exception as e:
             self.log_message("Harmony: couldn't clear the browser's hotswap target (%s)" % e)
 
-    def _find_sample(self, browser, path):
-        """A Core Library sample (["FX Hit", "Vox Hey Crowd.aif"], under Samples/Drums) in Live's
+    def _find_sample(self, browser, path, folder="Drums"):
+        """A Core Library sample (["FX Hit", "Vox Hey Crowd.aif"], under Samples/<folder>) in Live's
         browser. Its Samples category isn't laid out like the folder on disk, so try the likely
         paths, then search for the file by name. Gives up (None, logged) after a few tries."""
         found = getattr(self, "_samples", {})
@@ -382,10 +451,11 @@ class Harmony(ControlSurface):
         key = "/".join(path)
         if key in found:
             return found[key]
-        roots = [(getattr(browser, "samples", None), ["Drums"] + path),
-                 (getattr(browser, "samples", None), ["Core Library", "Drums"] + path),
-                 (getattr(browser, "packs", None), ["Core Library", "Samples", "Drums"] + path),
-                 (getattr(browser, "drums", None), path)]
+        under = [folder] if folder else []
+        roots = [(getattr(browser, "samples", None), under + path),
+                 (getattr(browser, "samples", None), ["Core Library"] + under + path),
+                 (getattr(browser, "packs", None), ["Core Library", "Samples"] + under + path),
+                 (getattr(browser, "drums", None) if folder == "Drums" else None, path)]
         for root, steps in roots:
             item = self._browse(root, steps) if root is not None else None
             if item is not None and item.is_loadable:
@@ -508,7 +578,7 @@ class Harmony(ControlSurface):
     def _clip_state(self, slot):
         t = self._slot_track[slot]
         tracks = list(self.song().tracks)
-        candidates = [t] if t is not None else self._slot_tracks(slot)
+        candidates = [t] if t is not None else self._live_tracks(slot)
         states = [STOPPED]
         for i in candidates:
             if i < len(tracks):
@@ -588,7 +658,7 @@ class Harmony(ControlSurface):
         tracks = list(self.song().tracks)
         order = []
         for slot in range(SLOTS):
-            mine = self._slot_tracks(slot)
+            mine = self._live_tracks(slot)
             if len(mine) == 1:
                 order += [(mine[0], c) for c in range(len(tracks[mine[0]].clip_slots))]
             else:
@@ -603,11 +673,13 @@ class Harmony(ControlSurface):
         view.selected_scene = list(self.song().scenes)[c]
         view.highlighted_clip_slot = track.clip_slots[c]
 
-    def _fire(self, slot, t, c):
+    def _fire(self, slot, t, c, owner=True):
         tracks = list(self.song().tracks)
         if t >= len(tracks) or c >= len(tracks[t].clip_slots) or not tracks[t].clip_slots[c].has_clip:
             return False
-        self._slot_track[slot] = t
+        if owner:
+            self._slot_track[slot] = t
+            self._take_over(t)
         clip_slot = tracks[t].clip_slots[c]
         track = tracks[t]
         song = self.song()
@@ -692,16 +764,20 @@ class Harmony(ControlSurface):
         return True
 
     def _launch(self, slot):
+        self._launch_card(slot)
+        self._log_state()
+
+    def _launch_card(self, slot):
         location, self._location[slot] = self._location[slot], None
         if location is not None:
             return self._play_location(slot, *location)
         if self._mapping_mode:
             return self._map_card(slot)
         mapped = self._mappings.get(str(self._cards[slot]))
-        if mapped and self._fire(slot, mapped[0], mapped[1]):
+        if mapped and mapped[0] < len(self.song().tracks) and self._play(slot, mapped[0], mapped[1]):
             return
         tracks = list(self.song().tracks)
-        clips = sorted((c, t) for t in self._slot_tracks(slot)
+        clips = sorted((c, t) for t in self._live_tracks(slot)
                        for c in range(len(tracks[t].clip_slots)) if tracks[t].clip_slots[c].has_clip)
         if not clips:
             self.log_message("Harmony: slot %d has no clip" % slot)
@@ -713,26 +789,130 @@ class Harmony(ControlSurface):
             # "card": card N plays the slot's Nth clip, wrapping round when it has fewer.
             n = (self._cards[slot] or 0) % len(clips)
         c, t = clips[n]
-        self._fire(slot, t, c)
+        self._play(slot, t, c)
 
     def _play_location(self, board, target, row):
         """Play the clip at a location: the row on the target slot's track (or, for a slot spread
         over several tracks, whichever of them has a clip in that row)."""
         tracks = list(self.song().tracks)
-        mine = self._slot_tracks(target)
+        mine = self._live_tracks(target)
         holder = next((t for t in mine if row < len(tracks[t].clip_slots) and tracks[t].clip_slots[row].has_clip), None)
         if holder is None:
             label = "%s%d" % (chr(ord("A") + target), row + 1)
             self.show_message("Harmony: %s is empty. Drop a loop there." % label)
             self.log_message("Harmony: slot %d wants %s, which is empty" % (board, label))
             return
-        self._fire(board, holder, row)
+        self._play(board, holder, row)
 
     def _slot_tracks(self, slot):
         """Indices of the tracks a board slot plays: those named "<slot+1> ...", else track slot."""
         tracks = list(self.song().tracks)
         mine = [t for t, track in enumerate(tracks) if self._slot_of(track) == slot + 1]
         return mine or ([slot] if slot < len(tracks) else [])
+
+    def _live_tracks(self, slot):
+        """The slot's tracks a card plays now: those of the vibe that's on, and any that belong to no vibe."""
+        tracks = list(self.song().tracks)
+        mine = self._slot_tracks(slot)
+        on = [t for t in mine if self._vibe_of(tracks[t]) in (None, self._vibe)]
+        return on or mine
+
+    def _vibe_of(self, track):
+        """The vibe a track plays in ("3 Funk Bass" -> "Funk"), or None for one that isn't a vibe's."""
+        words = track.name.split(" ")
+        return words[1] if len(words) >= 3 and self._slot_of(track) and words[1] in VIBE_NAMES else None
+
+    def _is_vibes(self, t):
+        track = list(self.song().tracks)[t]
+        return track.name.split(" ", 1)[-1] == VIBES_TRACK
+
+    def _play(self, board, t, c):
+        """Play a location: a loop, or on the Vibes track, a change of vibe."""
+        if self._is_vibes(t):
+            return self._switch_vibe(board, t, c)
+        return self._fire(board, t, c)
+
+    def _switch_vibe(self, board, t, c):
+        """Switch B and C to the vibe named by the clip at (t, c), on the next bar line (or now,
+        in phase, for a card the board read just after it: the same grace as a loop). Each loop
+        playing moves to the same row of the new vibe; the old one stops as the new one starts."""
+        tracks = list(self.song().tracks)
+        clip_slot = tracks[t].clip_slots[c]
+        if not clip_slot.has_clip:
+            return False
+        vibe = clip_slot.clip.name
+        self._fire(board, t, c)  # silent: shows the vibe on Live's grid and lights the E card
+        if vibe not in VIBE_NAMES:
+            self.log_message("Harmony: no vibe called '%s' (vibes.json has %s)" % (vibe, ", ".join(VIBE_NAMES)))
+            return True
+        late = self._late()
+        now = late is not None and late * 60000.0 / self.song().tempo < GRACE_MS
+        was, self._vibe = self._vibe, vibe
+        moved = []
+        for b in range(SLOTS) if vibe != was and VIBE_MOVES_PLAYING else []:
+            old = self._slot_track[b]
+            if old is None or old >= len(tracks) or self._vibe_of(tracks[old]) is None:
+                continue
+            track = tracks[old]
+            row = track.fired_slot_index if track.fired_slot_index >= 0 else track.playing_slot_index
+            if row < 0:
+                continue
+            new = next((n for n in self._live_tracks(self._slot_of(track) - 1)
+                        if n != old and row < len(tracks[n].clip_slots) and tracks[n].clip_slots[row].has_clip), None)
+            if new is None:
+                continue
+            self._fire(b, new, row)
+            if now:
+                self._now(track.stop_all_clips)
+            else:
+                track.stop_all_clips()  # quantized: out on the same bar line the new one comes in
+            moved.append(self._label(new, row))
+        started = self._fill(board, now) if VIBE_FILLS_EMPTY else []
+        self.show_message("Harmony: vibe %s" % vibe)
+        self.log_message("Harmony: vibe %s -> %s%s, moving %s; E plays %s" % (
+            was, vibe, " now (grace)" if now else " on the next bar", ", ".join(moved) or "nothing", ", ".join(started) or "nothing"))
+        return True
+
+    def _fill(self, board, now):
+        """2026-12-18: an E card on its own was silent ("E2 doesn't do anything"). So the vibe plays
+        itself: every B and C spot with no card down gets the vibe's first row, until a card
+        lands there (it takes over) or the E card is lifted (they stop at the end of the bar)."""
+        tracks = list(self.song().tracks)
+        carded = set(self._slot_of(tracks[t]) for t in self._slot_track if t is not None and t < len(tracks))
+        started = []
+        for slot in (1, 2):  # B and C: D is the wildcard, yours to play (2026-12-18)
+            if slot + 1 in carded:
+                continue
+            new = next((n for n in self._live_tracks(slot) if len(tracks[n].clip_slots) and tracks[n].clip_slots[0].has_clip), None)
+            old = self._auto.get(slot + 1)
+            if new is None:
+                continue
+            self._auto[slot + 1] = new
+            if old == new and tracks[new].playing_slot_index == 0:
+                continue
+            self._fire(board, new, 0, owner=False)
+            if old is not None and old != new:
+                self._now(tracks[old].stop_all_clips) if now else tracks[old].stop_all_clips()
+            started.append(self._label(new, 0))
+        return started
+
+    def _take_over(self, t):
+        """A card landing on a spot the E card was filling takes it over."""
+        track = list(self.song().tracks)[t]
+        slot = self._slot_of(track)
+        old = self._auto.pop(slot, None) if slot else None
+        if old is not None and old != t:
+            list(self.song().tracks)[old].stop_all_clips()
+
+    def _unfill(self):
+        """The E card's lifted: what it was playing stops at the end of the bar. The vibe stays."""
+        tracks = list(self.song().tracks)
+        for slot, t in list(self._auto.items()):
+            if t < len(tracks):
+                tracks[t].stop_all_clips()
+        if self._auto:
+            self.log_message("Harmony: E lifted; stopping %s" % ", ".join(tracks[t].name for t in self._auto.values()))
+        self._auto = {}
 
     def _slot_of(self, track):
         first = track.name.split(" ", 1)[0]
@@ -766,7 +946,12 @@ class Harmony(ControlSurface):
         t = self._slot_track[slot]
         self._slot_track[slot] = None
         tracks = list(self.song().tracks)
+        if t is not None and t < len(tracks) and self._is_vibes(t):
+            self._unfill()
         for i in ([t] if t is not None else self._slot_tracks(slot)):
+            # The E card's own parts aren't any board slot's; only lifting E stops them.
+            if t is None and i in self._auto.values():
+                continue
             # Another occupied slot may have launched this track (a mapped card); leave it playing.
             if i >= len(tracks) or any(other == i for other in self._slot_track if other is not None):
                 continue
@@ -774,3 +959,31 @@ class Harmony(ControlSurface):
             if track.playing_slot_index >= 0 or track.fired_slot_index >= 0:
                 track.stop_all_clips()  # quantized: it plays to the end of the bar
                 self.log_message("Harmony: slot %d stop %s" % (slot, track.name))
+        # 2026-12-18 ("the board is confused"): lifting a B, C or D card while E was down left the
+        # spot silent, though E had been playing it before the card landed. E backs every empty spot,
+        # so the vibe's row 1 comes back on the next bar (firing it there replaces the queued stop).
+        if t is not None and t < len(tracks) and not self._is_vibes(t):
+            e = next((b for b, x in enumerate(self._slot_track) if x is not None and x < len(tracks) and self._is_vibes(x)), None)
+            if e is not None and VIBE_FILLS_EMPTY:
+                self._fill(e, False)
+        if t is not None:
+            self._log_state()
+
+    def _log_state(self):
+        """One line with what the set is doing, so the log always says where things stand:
+        "state: vibe Funk | A A8 card | B B1 E | C C12 card | D - | E E2 card". "card" is a card on the
+        board; "E" is the E card's own part; "?" is playing with neither (a click in Live)."""
+        tracks = list(self.song().tracks)
+        owned = set(t for t in self._slot_track if t is not None)
+        parts = []
+        for slot in range(SLOTS):
+            what = "-"
+            for t in self._slot_tracks(slot):
+                track = tracks[t]
+                row = track.fired_slot_index if track.fired_slot_index >= 0 else track.playing_slot_index
+                if row >= 0:
+                    who = "card" if t in owned else "E" if t in self._auto.values() else "?"
+                    what = "%s %s%s" % (self._label(t, row), who, " queued" if track.fired_slot_index >= 0 else "")
+                    break
+            parts.append("%s %s" % (chr(ord("A") + slot), what))
+        self.log_message("Harmony: state: vibe %s | %s" % (self._vibe, " | ".join(parts)))

@@ -1,0 +1,281 @@
+{
+ "note": "written by src/tools/make-loop-set.ts; read by Harmony.py",
+ "vibes": [
+  "House",
+  "Funk",
+  "Soul",
+  "Disco",
+  "Garage",
+  "Latin",
+  "Gospel",
+  "Jazz",
+  "Dub",
+  "HipHop",
+  "Bossa",
+  "Acid"
+ ],
+ "tracks": {
+  "House Hats": {
+   "as": "Hats"
+  },
+  "House Percussion": {
+   "as": "Percussion"
+  },
+  "House Wildcard": {
+   "as": "Wildcard"
+  },
+  "Funk Drums": {
+   "kit": "Heritage Kit"
+  },
+  "Funk Bass": {
+   "sample": [
+    "Chords & Stabs",
+    "Bass Guitar Note F.aif"
+   ],
+   "settings": {
+    "Transpose": [
+     "=",
+     31
+    ]
+   }
+  },
+  "Funk Chords": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Piano & Keys",
+     "Clav Delaychord"
+    ]
+   ]
+  },
+  "Soul Drums": {
+   "kit": "Heritage Kit"
+  },
+  "Soul Bass": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Bass",
+     "Piano Bass"
+    ]
+   ]
+  },
+  "Soul Chords": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Piano & Keys",
+     "E-Piano CMaj7 Chord"
+    ]
+   ]
+  },
+  "Disco Drums": {
+   "kit": "707 Core Kit"
+  },
+  "Disco Bass": {
+   "sample": [
+    "Chords & Stabs",
+    "Bass Guitar Note F.aif"
+   ],
+   "settings": {
+    "Transpose": [
+     "=",
+     31
+    ]
+   }
+  },
+  "Disco Chords": {
+   "preset": [
+    "sounds",
+    [
+     "Piano & Keys",
+     "Grand Piano"
+    ]
+   ]
+  },
+  "Garage Drums": {
+   "kit": "808 Core Kit"
+  },
+  "Garage Bass": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Bass",
+     "Muugy"
+    ]
+   ]
+  },
+  "Garage Chords": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Pad",
+     "Modular Church Organ"
+    ]
+   ]
+  },
+  "Latin Percussion": {
+   "kit": "C78 Core Kit"
+  },
+  "Latin Tumbao": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Bass",
+     "Piano Bass"
+    ]
+   ]
+  },
+  "Latin Chords": {
+   "preset": [
+    "sounds",
+    [
+     "Piano & Keys",
+     "Grand Piano"
+    ]
+   ]
+  },
+  "Gospel Claps": {
+   "kit": "Feat Pete Kit"
+  },
+  "Gospel Bass": {
+   "sample": [
+    "Chords & Stabs",
+    "Bass Guitar Note F.aif"
+   ],
+   "settings": {
+    "Transpose": [
+     "=",
+     31
+    ]
+   }
+  },
+  "Gospel Chords": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Pad",
+     "Modular Church Organ"
+    ]
+   ]
+  },
+  "Jazz Drums": {
+   "kit": "SessionDry Kit"
+  },
+  "Jazz Walking": {
+   "sample": [
+    "Chords & Stabs",
+    "Bass Guitar Note F.aif"
+   ],
+   "settings": {
+    "Transpose": [
+     "=",
+     31
+    ]
+   }
+  },
+  "Jazz Chords": {
+   "preset": [
+    "sounds",
+    [
+     "Piano & Keys",
+     "Grand Piano"
+    ]
+   ]
+  },
+  "Dub Drums": {
+   "kit": "Late Nite Kit"
+  },
+  "Dub Sub": {
+   "sample": [
+    "Chords & Stabs",
+    "Bass Guitar Note F.aif"
+   ],
+   "settings": {
+    "Transpose": [
+     "=",
+     31
+    ]
+   }
+  },
+  "Dub Chords": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Pad",
+     "Modular Church Organ"
+    ]
+   ]
+  },
+  "HipHop Drums": {
+   "kit": "Feat Pete Kit"
+  },
+  "HipHop Bass": {
+   "sample": [
+    "Chords & Stabs",
+    "Bass Guitar Note F.aif"
+   ],
+   "settings": {
+    "Transpose": [
+     "=",
+     31
+    ]
+   }
+  },
+  "HipHop Chords": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Piano & Keys",
+     "E-Piano CMaj7 Chord"
+    ]
+   ]
+  },
+  "Bossa Drums": {
+   "kit": "SessionDry Kit"
+  },
+  "Bossa Bass": {
+   "preset": [
+    "instruments",
+    [
+     "Simpler",
+     "Bass",
+     "Piano Bass"
+    ]
+   ]
+  },
+  "Bossa Chords": {
+   "preset": [
+    "sounds",
+    [
+     "Piano & Keys",
+     "Grand Piano"
+    ]
+   ]
+  },
+  "Acid Hats": {
+   "as": "Hats"
+  },
+  "Acid Squelch": {
+   "as": "Acid"
+  },
+  "Acid Chords": {
+   "preset": [
+    "sounds",
+    [
+     "Piano & Keys",
+     "Grand Piano"
+    ]
+   ]
+  }
+ }
+}

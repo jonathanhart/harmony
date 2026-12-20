@@ -4,26 +4,32 @@
 // --blank builds an empty deck instead: five audio tracks (Kicks, Hats, Percussion, Bass, Wildcard)
 // by 12 rows, A1 to E12, for mapping cards to positions first and dropping your own loops in after.
 //
-//   A  1 Kicks       punchy four-on-the-floor kicks, 909 Core Kit + Drum Buss   (drums.ts)
-//   B  2 Hats        hat, snare and clap grooves, 909 Core Kit                  (drums.ts)
-//   C  3 Percussion  hand-percussion grooves, Percussion Core Kit               (drums.ts)
-//   D  4 Wildcard    vocal hits and odd one-shots, a Drum Rack built from Core Library samples (drums.ts)
-//   E  5 Acid        acid: one mono synth through a resonant, moving filter    (keyed.ts)
+//   A  1 Kicks           the kick, 909 Core Kit + Drum Buss, under every vibe        (drums.ts)
+//   B  2 <Vibe> Drums    the vibe's drums, never a kick                             (vibes/)
+//   C  3 <Vibe> Bass     the vibe's bass                                             (vibes/)
+//   D  4 <Vibe> Chords   the vibe's chord bed, held chords only (House: the vocal-hit wildcard) (vibes/)
+//   E  5 Vibes           one silent clip per vibe, named for it. An E card doesn't play a loop:
+//                        it picks the vibe the next B, C and D cards play in (vibes.ts, docs/JAM.md).
+//
+// Every vibe has its own B, C and D tracks, side by side; the Harmony control surface plays a slot
+// on the track of the vibe that's on, telling them apart by name, and loads each one's instrument
+// from vibes.json, which this writes next to the control surface (reinstall it after a rebuild).
 //
 // Your own loops set fills every location, 12 rows of each, A1 to E12. The starter pack is a
-// 30-card deck (4, 4, 4, 8 and 10). A track's leading number is its board slot; the Harmony
+// 30-card deck (4, 4, 4, 8 and 10): the same rows of every vibe, and the first 10 vibes on E. A track's leading number is its board slot; the Harmony
 // control surface launches a slot's clips across every track that carries its number.
 // Labels read "letter of the slot + row from 1", so E3 is slot E, row 3, whichever E track holds it.
 //
-// The set holds only MIDI written for this project: no audio. E is written in C minor and
-// plays through Scale (C minor) -> Pitch (the key); Harmony keeps every Pitch knob together, so one
+// The set holds only MIDI written for this project: no audio. Keyed parts are written in C minor
+// and play through Scale (C minor) -> Pitch (the key); Harmony keeps every Pitch knob together, so one
 // turn changes the key of the whole set. Instruments aren't written here: Harmony loads each
 // track's Core Library preset through Live's browser when the set opens (a Simpler copied out of a
 // preset by hand crashes Live 10 on load). --starter writes to the repo's starter pack folder.
 import { $ } from "bun";
 import { join } from "node:path";
-import { HAT_LINES, KICK_LINES, PERCUSSION_LINES, WILDCARD_LINES } from "./drums";
-import { ACID_LINES, type Line } from "./keyed";
+import { KICK_LINES } from "./drums";
+import type { Line } from "./keyed";
+import { VIBES } from "./vibes";
 
 const LIVE_APP = "/Applications/Ableton Live 10 Standard.app/Contents/App-Resources";
 const LIVE_DEFAULT = `${LIVE_APP}/Versions/DefaultLiveSet.als`;
@@ -43,18 +49,9 @@ if (!KEYS.includes(key)) throw new Error(`key must be one of ${KEYS.join(" ")}`)
 // stays low: A minor is 3 down, D minor 2 up.
 const keyShift = ((KEYS.indexOf(key) + 6) % 12) - 6;
 
-/** The named lines from a library, in the order given. */
-function pick(lines: Line[], names: string[]): Line[] {
-  return names.map((n) => {
-    const l = lines.find((x) => x.name === n);
-    if (!l) throw new Error(`no line called "${n}"`);
-    return l;
-  });
-}
-
 // A track: its board slot (1-5), its name (must match PRESETS in the Harmony control surface),
 // and its clips by row. Rows a track leaves empty belong to its slot's other tracks.
-interface Track { slot: number; name: string; colour: number; keyed: boolean; rows: (Line | undefined)[]; audio?: boolean }
+interface Track { slot: number; name: string; colour: number; keyed: boolean; rows: (Line | undefined)[]; audio?: boolean; colours?: number[] }
 // Five tracks at 0 dB with full-scale samples clipped the output (2026-12-17: "too loud, there is
 // distortion"). The tracks stay at 0 dB, balanced as they are; the master carries the headroom.
 const MASTER_DB = -10;
@@ -63,18 +60,17 @@ const column = (lines: Line[]) => lines;
 const FULL = 12;
 const BLANK_TRACKS: Track[] = ["Kicks", "Hats", "Percussion", "Bass", "Wildcard"].map((name, i) => (
   { slot: i + 1, name, colour: [1, 13, 5, 17, 25][i]!, keyed: false, rows: [], audio: true }));
+// The starter pack's rows per slot: A4, then 4, 4 and 8 rows of every vibe, and 10 vibes.
+const STARTER_ROWS = [4, 4, 4, 8, 10];
+const rowsFor = (slot: number, lines: Line[]) => lines.slice(0, starter ? STARTER_ROWS[slot - 1] : FULL);
+const vibes = VIBES.slice(0, starter ? STARTER_ROWS[4] : FULL);
 const TRACKS: Track[] = blank ? BLANK_TRACKS : [
-  { slot: 1, name: "Kicks", colour: 1, keyed: false, rows: KICK_LINES.slice(0, starter ? 4 : FULL) },
-  { slot: 2, name: "Hats", colour: 13, keyed: false, rows: HAT_LINES.slice(0, starter ? 4 : FULL) },
-  { slot: 3, name: "Percussion", colour: 5, keyed: false, rows: starter
-    ? pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House"])
-    : pick(PERCUSSION_LINES, ["Conga Groove", "Shaker and Clave", "Bongo and Tamb", "Latin House", "Shaker Sixteenths", "Bongo Chatter",
-      "Cowbell Disco", "Tambourine Lift", "Afro Roll", "Clave Son", "Wood Block Tick", "Full Percussion"]) },
-  // D was sub bass until 2026-12-17; on headphones it was just a weaker kick. SUB_LINES stay in keyed.ts.
-  { slot: 4, name: "Wildcard", colour: 17, keyed: false, rows: starter
-    ? pick(WILDCARD_LINES, ["Hey Crowd", "Check It Out", "Yeah Snaps", "Wha", "Scratch Chop", "Rubber Duck", "Blop Bubbles", "Call and Response"])
-    : WILDCARD_LINES.slice(0, FULL) },
-  { slot: 5, name: "Acid", colour: 25, keyed: true, rows: ACID_LINES.slice(0, starter ? 10 : FULL) },
+  { slot: 1, name: "Kicks", colour: 1, keyed: false, rows: rowsFor(1, KICK_LINES) },
+  ...vibes.flatMap((v) => v.parts.map((p, j): Track =>
+    ({ slot: 2 + j, name: `${v.name} ${p.name}`, colour: v.colour, keyed: p.keyed, rows: rowsFor(2 + j, p.lines) }))),
+  // Silent clips: the control surface reads the vibe's name off the clip an E card lands on.
+  { slot: 5, name: "Vibes", colour: 0, keyed: false, rows: vibes.map((v) => ({ name: v.name, beats: 4, notes: [] })),
+    colours: vibes.map((v) => v.colour) },
 ];
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -147,7 +143,7 @@ for (const [i, t] of TRACKS.entries()) {
   // The first ClipSlotList is the session's; the second belongs to the freeze sequencer and
   // stays empty. Both need one entry per scene.
   let list = 0;
-  const clipAt = (r: number) => (t.rows[r] ? midiClipXml(t.rows[r]!, t.colour) : "");
+  const clipAt = (r: number) => (t.rows[r] ? midiClipXml(t.rows[r]!, t.colours?.[r] ?? t.colour) : "");
   let block = (t.audio ? audioTemplate : midiTemplate)
     .replace(/<(MidiTrack|AudioTrack) Id="\d+">/, `<$1 Id="${100 + i}">`)
     .replace(/<EffectiveName Value="[^"]*" \/>\s*<UserName Value="[^"]*" \/>/,
@@ -194,3 +190,14 @@ for (const t of TRACKS) {
   console.log(`${t.slot} ${t.name}${where}: ${t.rows.map((l, r) => (l ? `${letter}${r + 1} ${l.name}` : "")).filter(Boolean).join(", ")}`);
 }
 console.log(`wrote ${alsPath}: ${rows} rows at ${tempo} BPM`);
+
+if (!blank) {
+  const tracks: Record<string, object> = {};
+  for (const v of VIBES) for (const p of v.parts) {
+    const { chord: _, ...instrument } = p.instrument ?? {};
+    tracks[`${v.name} ${p.name}`] = p.as ? { as: p.as } : instrument;
+  }
+  const json = join(import.meta.dir, "../../live/remote-script/Harmony/vibes.json");
+  await Bun.write(json, JSON.stringify({ note: "written by src/tools/make-loop-set.ts; read by Harmony.py", vibes: VIBES.map((v) => v.name), tracks }, null, 1) + "\n");
+  console.log(`wrote ${json}: ${VIBES.length} vibes. Run live/install-remote-script.sh so Live picks it up.`);
+}

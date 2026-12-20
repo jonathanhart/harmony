@@ -117,11 +117,13 @@ Limits you choose to play by, switched from the bridge (`src/rules.ts`). Mapping
 
 | Slot | Track | What's on it | Sound |
 |---|---|---|---|
-| A | 1 Kicks | 4 punchy four-on-the-floor kicks, every hit full velocity | 909 Core Kit + Drum Buss |
-| B | 2 Hats | 4 grooves of hats, snares, claps, rim and ride | 909 Core Kit |
-| C | 3 Percussion | 4 hand-percussion grooves: congas, shaker and clave, bongos and tambourine, Latin house | Percussion Core Kit |
-| D | 4 Wildcard | 8 sparse grab-bag lines: vocal hits ("hey", "check it out", "wha"), a scratch, a rubber duck, snaps and blops, every bar or two | Drum Rack of Core Library one-shots, built pad by pad when the set opens |
-| E | 5 Acid | 10 acid lines: dark, sparse, with accents and slides. One mono synth; Auto Filter's envelope follower opens on accents and a slow LFO sweeps | MINI 1OSC + Auto Filter + Saturator |
+| A | 1 Kicks | The kick under every vibe: four on the floor with a pickup | 909 Core Kit + Drum Buss |
+| B | 2 <Vibe> Drums | The vibe's drums, never a kick: 4 rows of each vibe | A drum kit per vibe (909, Heritage, 707, 808, C78, SessionDry...) |
+| C | 3 <Vibe> Bass | The vibe's bass: 4 rows of each | Bass guitar, piano bass, Muugy, 808 sub, the acid synth |
+| D | 4 <Vibe> Chords | The vibe's chord bed: held chords only, 8 rows of each (House: the vocal-hit wildcard) | Clav, Rhodes, piano, organ (House: Drum Rack of Core Library one-shots) |
+| E | 5 Vibes | 10 vibes, one per card: House, Funk, Soul, Disco, Garage, Latin, Gospel, Jazz, Dub, HipHop. **An E card picks the vibe the next B, C and D cards play in on the next bar**, keeping their rows | No sound of its own |
+
+The full loop set (`bun run loops`) has all 12 rows of every part and 12 vibes (Acid is the 12th). See [docs/JAM.md](docs/JAM.md#vibes-the-e-cards) for how a switch plays.
 
 A slot can own several tracks: any track whose name starts with the slot's number belongs to it, and the slot's clips are read down the rows across all of them. Print the label sheet beside the set (`Harmony Starter labels.html`), or make one for any set with `bun run labels <set.als>`.
 
